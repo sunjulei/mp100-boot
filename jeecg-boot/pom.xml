@@ -40,7 +40,6 @@
         <spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
 		<alibaba.nacos.version>3.2.2</alibaba.nacos.version>
 
-		<xxl-job-core.version>3.4.2</xxl-job-core.version>
         <fastjson.version>2.0.66</fastjson.version>
         <aviator.version>5.4.4</aviator.version>
 		<pegdown.version>1.6.0</pegdown.version>
@@ -217,25 +216,6 @@
 				<groupId>org.jeecgframework.boot3</groupId>
 				<artifactId>jeecg-system-local-api</artifactId>
 				<version>${jeecgboot.version}</version>
-			</dependency>
-			<!-- system 微服务 api -->
-			<dependency>
-				<groupId>org.jeecgframework.boot3</groupId>
-				<artifactId>jeecg-system-cloud-api</artifactId>
-				<version>${jeecgboot.version}</version>
-			</dependency>
-
-            <!--微服务启动依赖-->
-            <dependency>
-                <groupId>org.jeecgframework.boot3</groupId>
-                <artifactId>jeecg-boot-starter-cloud</artifactId>
-                <version>${jeecg-starter.version}</version>
-            </dependency>
-			<!--xxl-job定时任务-->
-			<dependency>
-				<groupId>org.jeecgframework.boot3</groupId>
-				<artifactId>jeecg-boot-starter-job</artifactId>
-				<version>${jeecg-starter.version}</version>
 			</dependency>
 	
 			<!--redis分布式锁-->
@@ -563,32 +543,6 @@
 					</exclusion>
 				</exclusions>
 			</dependency>
-			<!-- mongo、redis和文件数据集支持包，按需引入 -->
-			<dependency>
-				<groupId>org.jeecgframework.jimureport</groupId>
-				<artifactId>jimureport-nosql-starter3</artifactId>
-				<version>2.3.0</version>
-				<exclusions>
-                    <exclusion>
-                        <groupId>org.apache.calcite</groupId>
-                        <artifactId>calcite-elasticsearch</artifactId>
-                    </exclusion>
-					<exclusion>
-						<groupId>org.apache.commons</groupId>
-						<artifactId>commons-text</artifactId>
-					</exclusion>
-					<exclusion>
-						<groupId>org.apache.httpcomponents</groupId>
-						<artifactId>httpclient</artifactId>
-					</exclusion>
-				</exclusions>
-			</dependency>
-			<!-- 后台导出接口Echart图表支持包，按需引入 -->
-			<dependency>
-				<groupId>org.jeecgframework.jimureport</groupId>
-				<artifactId>jimureport-echarts-starter</artifactId>
-				<version>2.3.0</version>
-			</dependency>
             <!-- 积木BI大屏和仪表盘 -->
             <dependency>
                 <groupId>org.jeecgframework.jimureport</groupId>
@@ -794,17 +748,5 @@
 				<config.password></config.password>
             </properties>
         </profile>
-		<!-- SpringCloud运行环境 -->
-		<profile>
-			<id>SpringCloud</id>
-			<activation>
-				<!--默认激活配置-->
-				<activeByDefault>true</activeByDefault>
-			</activation>
-			<modules>
-				<!-- 微服务模块 -->
-				<module>jeecg-server-cloud</module>
-			</modules>
-		</profile>
     </profiles>
 </project>

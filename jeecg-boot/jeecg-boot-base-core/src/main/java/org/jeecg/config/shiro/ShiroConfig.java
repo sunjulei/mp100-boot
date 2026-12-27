@@ -48,12 +48,12 @@ public class ShiroConfig {
 	//update-begin---author:scott ---date:2026-08-24  for：【issues/9840】静态资源按目录放行，避免业务接口通过伪造文件后缀绕过JWT-----------
 	private static final String[] ANONYMOUS_STATIC_RESOURCE_PATHS = {
 		// 基础入口
-		"/", "/index.html", "/doc.html", "/favicon.ico", "/logo.png", "/pca.json", "/demo1.html",
+		"/", "/index.html", "/doc.html", "/favicon.ico", "/logo.png", "/pca.json",
 		// Vue3前端构建资源
 		"/manifest.webmanifest", "/sw.js", "/workbox-*.js", "/assets/**", "/resource/**",
 		"/static/**", "/css/**", "/js/**", "/img/**", "/fonts/**",
 		// 系统内置静态页面
-		"/generic/**", "/view/userlist.html",
+		"/generic/**",
 		// 开源Demo大屏模板
 		"/bigscreen/template1/**", "/bigscreen/template2/**",
 		// 积木报表
@@ -162,16 +162,10 @@ public class ShiroConfig {
         filterChainDefinitionMap.put("/jimubi/view", "anon");
         filterChainDefinitionMap.put("/jimubi/share/view/**", "anon");
 
-        //大屏模板例子
-        filterChainDefinitionMap.put("/test/bigScreen/**", "anon");
-        //filterChainDefinitionMap.put("/test/jeecgDemo/rabbitMqClientTest/**", "anon"); //MQ测试
-        //filterChainDefinitionMap.put("/test/jeecgDemo/html", "anon"); //模板页面
-        //filterChainDefinitionMap.put("/test/jeecgDemo/redis/**", "anon"); //redis测试
 
         //websocket排除
         filterChainDefinitionMap.put("/websocket/**", "anon");//系统通知和公告
         filterChainDefinitionMap.put("/newsWebsocket/**", "anon");//CMS模块
-        filterChainDefinitionMap.put("/vxeSocket/**", "anon");//JVxeTable无痕刷新示例
         //App vue3版本查询版本接口
         filterChainDefinitionMap.put("/sys/version/app3version", "anon");
         //仪表盘（按钮通信）
@@ -184,8 +178,6 @@ public class ShiroConfig {
         filterChainDefinitionMap.put("/actuator/health/**", "anon");
         filterChainDefinitionMap.put("/actuator/**", "jwt,roles[admin]");
         //update-end---author:scott ---date:20261023  for：【GHSA-2899-g99h-hq64】actuator不再整体免登录：health保留匿名，其余端点要求登录且为admin角色------------
-        //测试模块排除
-        filterChainDefinitionMap.put("/test/seata/**", "anon");
 
         //错误路径排除
         filterChainDefinitionMap.put("/error", "anon");
@@ -233,7 +225,6 @@ public class ShiroConfig {
         registration.setFilter(new DelegatingFilterProxy("shiroFilterFactoryBean"));
         registration.setEnabled(true);
         // 代码逻辑说明: [issues/7491]运行耗时长，效率慢 
-        registration.addUrlPatterns("/test/ai/chat/send");
         registration.addUrlPatterns("/airag/flow/run");
         registration.addUrlPatterns("/airag/flow/debug");
         registration.addUrlPatterns("/airag/flow/code/generate");
