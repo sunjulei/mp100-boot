@@ -126,3 +126,13 @@ MySQL (port 13306), Redis, PostgreSQL+pgvector, MongoDB, and the application con
 Online 模块采用**元数据驱动**架构，通过数据库配置表（`onl_cgform_*`）实现运行时 CRUD，无需生成代码。配置存在数据库中而非文件系统，Claude Code 无法直接读取具体表单配置，需用户提供 JSON 导出或截图。
 
 **完整的配置 Schema、控件类型、默认值语法、增强机制等详见: [online-form-schema.md](online-form-schema.md)**
+
+## 多小程序后端扩展规范（MP100 必读）
+
+本后端作为 100+ 个 uniappx / 微信小程序的统一后端，所有业务模块扩展必须遵守仓库根目录 **`../../AGENTS.md`**（即 `mp100/AGENTS.md`）的完整契约，核心要点：
+
+- 每个小程序一个独立 Maven 模块 `jeecg-boot-module-appXXX`（三位补零 `app001`），包名 `org.jeecg.modules.appXXX`，表前缀 `appXXX_`，禁止写入 `jeecg-system-biz`，模块间业务零交叉。
+- 平台公共表用 **`admin_`** 前缀（小程序管控表为 `admin_mini_app`），公共代码在 `jeecg-boot-module-appcommon`（包 `org.jeecg.modules.appcommon`），其中不放具体业务。
+- C 端接口统一 `/appXXX/client/**`（已在 Shiro `excludeUrls` 放行 `/app*/client/**`），鉴权靠 `AppAuthInterceptor` + 请求头 `App-Token`（Redis Token，带 appCode 隔离）+ `@NoAuth` 免登注解；当前用户用 `AppContext.getUserId()` 或参数 `@AppUserId String userId`。
+- 小程序登录默认 `wx.login` + `code2session` **静默登录**（openid 自动注册/登录），兼顾账号密码登录；C 端用户存各模块自己的 `appXXX_user`，不用 `sys_user`。
+- `admin_mini_app` 的 `wechat_secret` AES 加密入库、接口返回脱敏 `******`、编辑留空不改；软删除不 DROP 业务表；平台 `admin_*` 建表与菜单 SQL 走 Flyway（`flyway/sql/mysql/V3.9.6_1xx+`），各 App 业务表 SQL 放各自模块 `db/` 目录。

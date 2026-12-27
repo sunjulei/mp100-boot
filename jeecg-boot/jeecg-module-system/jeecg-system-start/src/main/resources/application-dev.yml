@@ -305,7 +305,7 @@ jeecg:
     #webapp文件路径
     webapp: /opt/webapp
   shiro:
-    excludeUrls: /bigscreen/category/**,/bigscreen/visual/**,/bigscreen/map/**,/jmreport/bigscreen2/**
+    excludeUrls: /bigscreen/category/**,/bigscreen/visual/**,/bigscreen/map/**,/jmreport/bigscreen2/**,/app*/client/**
   # 短信发送方式 aliyun阿里云短信 tencent腾讯云短信
   smsSendType: aliyun
   #阿里云oss存储和大鱼短信秘钥配置
@@ -440,3 +440,11 @@ justauth:
     type: default
     prefix: 'demo::'
     timeout: 1h
+
+# 小程序平台公共配置
+miniapp:
+  # AppSecret AES 加密密钥（生产环境务必通过环境变量 MINIAPP_SECRET_KEY 覆盖）
+  secret-key: ${MINIAPP_SECRET_KEY:mp100-miniapp-secret-key-change-in-prod}
+  # C端 Token 请求头名称与默认有效期（秒，7天）
+  token-header: App-Token
+  default-token-ttl: 604800
