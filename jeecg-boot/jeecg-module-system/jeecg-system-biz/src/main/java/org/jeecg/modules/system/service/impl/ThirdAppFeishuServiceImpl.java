@@ -16,8 +16,6 @@ import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
 import org.apache.http.util.EntityUtils;
 import org.jeecg.common.api.dto.message.MessageDTO;
-import com.xkcoding.justauth.autoconfigure.JustAuthProperties;
-import me.zhyd.oauth.config.AuthConfig;
 import org.jeecg.common.config.TenantContext;
 import org.jeecg.common.constant.CommonConstant;
 import org.jeecg.common.constant.enums.MessageTypeEnum;
@@ -100,10 +98,6 @@ public class ThirdAppFeishuServiceImpl implements IThirdAppService {
     @Autowired
     private SysAnnouncementSendMapper sysAnnouncementSendMapper;
     //update-end---author:jeecg ---date:2026-05-15  for：【QQYUN-12767】飞书集成，注入公告发送记录mapper-----------
-    //update-begin---author:jeecg ---date:2026-05-18  for：【QQYUN-12767】飞书集成，注入justauth配置用于yml fallback-----------
-    @Autowired(required = false)
-    private JustAuthProperties justAuthProperties;
-    //update-end---author:jeecg ---date:2026-05-18  for：【QQYUN-12767】飞书集成，注入justauth配置用于yml fallback-----------
     @Autowired
     private SysUserTenantMapper userTenantMapper;
 
@@ -249,7 +243,7 @@ public class ThirdAppFeishuServiceImpl implements IThirdAppService {
     //update-begin---author:liusq ---date:2026-05-15  for：【QQYUN-12767】飞书扫码登录改用yml配置，新增重载方法支持外部传入配置-----------
     /**
      * 飞书 OAuth2 登录主流程：支持外部传入应用配置
-     * <p>扫码登录传入从 yml 读取的配置；OAuth2 内嵌登录传 null，自动从 sys_third_app_config 查询</p>
+     * <p>扫码登录传入 login_feishu 的配置；OAuth2 内嵌登录传 null，自动从 sys_third_app_config 查询</p>
      *
      * @param code           飞书回调返回的授权码
      * @param tenantId       当前租户 ID
@@ -972,38 +966,13 @@ public class ThirdAppFeishuServiceImpl implements IThirdAppService {
      * 根据当前租户获取飞书配置。
      * <p>未开启多租户（OPEN_SYSTEM_TENANT_CONTROL=false）时，固定使用 tenantId=0 查询默认配置，
      * 对齐钉钉 getDingThirdAppConfig() / 企业微信 getWeChatThirdAppConfig() 的处理方式。</p>
-     * <p>若数据库中不存在配置，则 fallback 到 justauth yml 中的 FEISHU 配置项（client-id/client-secret）。</p>
+     * <p>消息推送与公告使用 sys_third_app_config 中的 IM 飞书配置，扫码登录凭证独立走 login_feishu。</p>
      */
     private SysThirdAppConfig getFeishuThirdAppConfig() {
         int tenantId = MybatisPlusSaasConfig.OPEN_SYSTEM_TENANT_CONTROL
                 ? oConvertUtils.getInt(TenantContext.getTenant(), 0)
                 : 0;
-        SysThirdAppConfig config = configMapper.getThirdConfigByThirdType(tenantId, THIRD_TYPE);
-        //update-begin---author:jeecg ---date:2026-05-18  for：【QQYUN-12767】飞书集成，数据库无配置时fallback到yml配置项-----------
-        if (config == null) {
-            config = buildFeishuConfigFromYaml();
-        }
-        //update-end---author:jeecg ---date:2026-05-18  for：【QQYUN-12767】飞书集成，数据库无配置时fallback到yml配置项-----------
-        return config;
-    }
-
-    /**
-     * 从 justauth yml 配置中读取飞书 app_id/app_secret，构建临时 SysThirdAppConfig。
-     * client-id 为空或为占位符 "??" 时返回 null。
-     */
-    private SysThirdAppConfig buildFeishuConfigFromYaml() {
-        if (justAuthProperties == null || justAuthProperties.getType() == null) {
-            return null;
-        }
-        AuthConfig authConfig = justAuthProperties.getType().get(CommonConstant.FEISHU);
-        if (authConfig == null || authConfig.getClientId() == null || "??".equals(authConfig.getClientId().trim())) {
-            return null;
-        }
-        SysThirdAppConfig config = new SysThirdAppConfig();
-        config.setClientId(authConfig.getClientId());
-        config.setClientSecret(authConfig.getClientSecret());
-        config.setTenantId(CommonConstant.TENANT_ID_DEFAULT_VALUE);
-        return config;
+        return configMapper.getThirdConfigByThirdType(tenantId, THIRD_TYPE);
     }
     //update-end---author:jeecg ---date:2026-05-15  for：【QQYUN-12767】飞书集成，统一获取飞书配置，未开启多租户时使用默认租户-----------
 

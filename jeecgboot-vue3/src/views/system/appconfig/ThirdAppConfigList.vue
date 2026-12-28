@@ -7,6 +7,15 @@
         <!--update-begin---author:jeecg ---date:2026-05-13  for：【QQYUN-12767】飞书集成-->
         <li :class="activeKey === 'feishu' ? 'active' : ''" @click="dingLiClick('feishu')"><a>飞书集成</a></li>
         <!--update-end---author:jeecg ---date:2026-05-13  for：【QQYUN-12767】飞书集成-->
+        <li :class="activeKey === 'oss' ? 'active' : ''" @click="dingLiClick('oss')"><a>阿里云 OSS</a></li>
+        <li :class="activeKey === 'minio' ? 'active' : ''" @click="dingLiClick('minio')"><a>MinIO 存储</a></li>
+        <li :class="activeKey === 'aliyun_sms' ? 'active' : ''" @click="dingLiClick('aliyun_sms')"><a>阿里云短信</a></li>
+        <li :class="activeKey === 'tencent_sms' ? 'active' : ''" @click="dingLiClick('tencent_sms')"><a>腾讯短信</a></li>
+        <li :class="activeKey === 'baidu_api' ? 'active' : ''" @click="dingLiClick('baidu_api')"><a>百度开放 API</a></li>
+        <li :class="activeKey === 'gaode_map' ? 'active' : ''" @click="dingLiClick('gaode_map')"><a>高德地图</a></li>
+        <li :class="activeKey === 'mail' ? 'active' : ''" @click="dingLiClick('mail')"><a>邮件配置</a></li>
+        <li :class="activeKey === 'third_login' ? 'active' : ''" @click="dingLiClick('third_login')"><a>第三方登录</a></li>
+        <li :class="activeKey === 'ai_center' ? 'active' : ''" @click="dingLiClick('ai_center')"><a>AI 与向量库</a></li>
       </ul>
     </div>
     <div v-show="activeKey === 'ding'" class="base-collapse">
@@ -20,6 +29,33 @@
       <ThirdAppFeishuConfigForm />
     </div>
     <!--update-end---author:jeecg ---date:2026-05-13  for：【QQYUN-12767】飞书集成-->
+    <div v-if="activeKey === 'oss'" class="base-collapse">
+      <ThirdPlatformConfigForm type="oss" />
+    </div>
+    <div v-if="activeKey === 'minio'" class="base-collapse">
+      <ThirdPlatformConfigForm type="minio" />
+    </div>
+    <div v-if="activeKey === 'aliyun_sms'" class="base-collapse">
+      <ThirdPlatformConfigForm type="aliyun_sms" />
+    </div>
+    <div v-if="activeKey === 'tencent_sms'" class="base-collapse">
+      <ThirdPlatformConfigForm type="tencent_sms" />
+    </div>
+    <div v-if="activeKey === 'baidu_api'" class="base-collapse">
+      <SimplePlatformConfigForm type="baidu_api" />
+    </div>
+    <div v-if="activeKey === 'gaode_map'" class="base-collapse">
+      <SimplePlatformConfigForm type="gaode_map" />
+    </div>
+    <div v-if="activeKey === 'mail'" class="base-collapse">
+      <SimplePlatformConfigForm type="mail" />
+    </div>
+    <div v-if="activeKey === 'third_login'" class="base-collapse">
+      <ThirdPartyLoginPanel />
+    </div>
+    <div v-if="activeKey === 'ai_center'" class="base-collapse">
+      <AiConfigPanel />
+    </div>
   </div>
 </template>
 
@@ -28,6 +64,10 @@
   import ThirdAppDingTalkConfigForm from './ThirdAppDingTalkConfigForm.vue';
   import ThirdAppWeEnterpriseConfigForm from './ThirdAppWeEnterpriseConfigForm.vue';
   import ThirdAppFeishuConfigForm from './ThirdAppFeishuConfigForm.vue';
+  import ThirdPlatformConfigForm from './ThirdPlatformConfigForm.vue';
+  import SimplePlatformConfigForm from './SimplePlatformConfigForm.vue';
+  import ThirdPartyLoginPanel from './ThirdPartyLoginPanel.vue';
+  import AiConfigPanel from './AiConfigPanel.vue';
   import { useDesign } from '/@/hooks/web/useDesign';
 
   export default defineComponent({
@@ -36,6 +76,10 @@
       ThirdAppDingTalkConfigForm,
       ThirdAppWeEnterpriseConfigForm,
       ThirdAppFeishuConfigForm,
+      ThirdPlatformConfigForm,
+      SimplePlatformConfigForm,
+      ThirdPartyLoginPanel,
+      AiConfigPanel,
     },
     setup() {
       const { prefixCls } = useDesign('j-dd-container');
@@ -84,13 +128,15 @@
   .ding-menu-tab {
     display: flex;
     height: 100%;
+    overflow-x: auto;
 
     li {
+      flex-shrink: 0;
       align-items: center;
       border-bottom: 2px solid transparent;
       display: flex;
       height: 100%;
-      margin-right: 38px;
+      margin-right: 24px;
 
       a {
         /*begin 兼容暗夜模式*/
@@ -108,7 +154,7 @@
       color: #333 !important;
     }
   }
-  .empty-image{
+  .empty-image {
     align-items: center;
     display: flex;
     flex-direction: column;
@@ -141,10 +187,10 @@
       background-color: @component-background;
     }
 
-    .ant-collapse{
+    .ant-collapse {
       background-color: @component-background;
     }
   }
   /*end 兼容暗夜模式*/
-/* update-end-author:liusq date:20230625 for: [issues/563]暗色主题部分失效*/
+  /* update-end-author:liusq date:20230625 for: [issues/563]暗色主题部分失效*/
 </style>

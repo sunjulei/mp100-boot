@@ -11,6 +11,8 @@ enum Api {
   getThirdUserBindByWechat = '/sys/thirdApp/getThirdUserBindByWechat',
   deleteThirdAccount = '/sys/thirdApp/deleteThirdAccount',
   deleteThirdAppConfig = '/sys/thirdApp/deleteThirdAppConfig',
+  getThirdPlatformConfig = '/sys/thirdApp/getThirdPlatformConfig',
+  saveThirdPlatformConfig = '/sys/thirdApp/saveThirdPlatformConfig',
   // update-begin---author:jeecg ---date:2026-05-13  for：【QQYUN-12767】飞书集成
   syncFeishuDepartUserToLocal = '/sys/thirdApp/sync/feishu/departAndUser/toLocal',
   // update-end---author:jeecg ---date:2026-05-13  for：【QQYUN-12767】飞书集成
@@ -69,7 +71,7 @@ export const getThirdUserBindByWechat = () => {
  * @param params
  */
 export const deleteThirdAccount = (params) => {
-  return defHttp.delete({ url: Api.deleteThirdAccount, params }, { isTransformResponse:false, joinParamsToUrl: true });
+  return defHttp.delete({ url: Api.deleteThirdAccount, params }, { isTransformResponse: false, joinParamsToUrl: true });
 };
 
 /**
@@ -88,4 +90,12 @@ export const deleteThirdAppConfig = (params, handleSuccess) => {
  */
 export const syncFeishuDepartUserToLocal = () => {
   return defHttp.get({ url: Api.syncFeishuDepartUserToLocal, timeout: 120000 }, { isTransformResponse: false });
+};
+
+export const getThirdPlatformConfig = (params: { thirdType: string }) => {
+  return defHttp.get({ url: Api.getThirdPlatformConfig, params });
+};
+
+export const saveThirdPlatformConfig = (params: { thirdType: string; status: number; config: Record<string, any> }) => {
+  return defHttp.post({ url: Api.saveThirdPlatformConfig, params }, { successMessageMode: 'none' });
 };

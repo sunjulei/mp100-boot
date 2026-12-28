@@ -1529,8 +1529,7 @@ public class SysBaseApiImpl implements ISysBaseAPI {
 	 */
 	@Override
 	public void sendEmailMsg(String email, String title, String content) {
-			EmailSendMsgHandle emailHandle=new EmailSendMsgHandle();
-			emailHandle.sendMsg(email, title, content);
+		emailSendMsgHandle.sendMsg(email, title, content);
 	}
 	/**
 	 * 发送短信消息
@@ -1558,7 +1557,6 @@ public class SysBaseApiImpl implements ISysBaseAPI {
 	 */
 	@Override
 	public void sendHtmlTemplateEmail(String email, String title, EmailTemplateEnum emailTemplateEnum,JSONObject params) {
-		EmailSendMsgHandle emailHandle=new EmailSendMsgHandle();
 		String htmlText="";
 		try{
 			//获取模板实例
@@ -1582,7 +1580,7 @@ public class SysBaseApiImpl implements ISysBaseAPI {
 		}
 
 		log.debug("Email Html Text：{}", htmlText);
-		emailHandle.sendMsg(email, title, htmlText);
+		emailSendMsgHandle.sendMsg(email, title, htmlText);
 	}
 
 	/**

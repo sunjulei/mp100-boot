@@ -584,7 +584,7 @@ public class AIChatHandler implements IAIChatHandler {
             }
             //判断是否配置了默认模型
             if(aiChatConfig == null || oConvertUtils.isEmpty(aiChatConfig.getAiModelDraw().getApiKey())){
-                throw new JeecgBootBizTipException("当前系统未配置默认图像模型，请前往yml中配置默认模型");
+                throw new JeecgBootBizTipException("当前系统未配置默认图像模型，请在第三方配置的图像模型页签或 AI模型配置页中设置");
             }
             airagModel = this.getDefaultDrawModel(aiChatConfig.getAiModelDraw());
         }
@@ -625,7 +625,7 @@ public class AIChatHandler implements IAIChatHandler {
             }
             //判断是否配置了默认模型
             if(aiChatConfig == null || oConvertUtils.isEmpty(aiChatConfig.getAiModelPicDraw().getApiKey())){
-                throw new JeecgBootBizTipException("当前系统未配置默认图像模型，请前往yml中配置默认模型");
+                throw new JeecgBootBizTipException("当前系统未配置默认图像模型，请在第三方配置的图像模型页签或 AI模型配置页中设置");
             }
             airagModel = this.getDefaultDrawModel(aiChatConfig.getAiModelPicDraw());
         }

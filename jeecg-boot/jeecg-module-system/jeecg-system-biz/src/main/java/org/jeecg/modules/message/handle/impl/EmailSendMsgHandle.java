@@ -8,9 +8,9 @@ import org.jeecg.common.constant.CommonConstant;
 import org.jeecg.common.constant.enums.MessageTypeEnum;
 import org.jeecg.common.system.util.JwtUtil;
 import org.jeecg.common.util.RedisUtil;
-import org.jeecg.common.util.SpringContextUtils;
 import org.jeecg.common.util.oConvertUtils;
-import org.jeecg.config.StaticConfig;
+import org.jeecg.config.mail.MailRuntimeConfig;
+import org.jeecg.config.mail.MailSenderHolder;
 import org.jeecg.modules.message.entity.SysMessage;
 import org.jeecg.modules.message.handle.ISendMsgHandle;
 import org.jeecg.modules.message.mapper.SysMessageMapper;
@@ -21,7 +21,6 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 
-import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
@@ -39,12 +38,6 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 @Component("emailSendMsgHandle")
 public class EmailSendMsgHandle implements ISendMsgHandle {
-    static String emailFrom;
-
-    public static void setEmailFrom(String emailFrom) {
-        EmailSendMsgHandle.emailFrom = emailFrom;
-    }
-
     @Autowired
     SysUserMapper sysUserMapper;
 
@@ -66,26 +59,22 @@ public class EmailSendMsgHandle implements ISendMsgHandle {
 
     @Override
     public void sendMsg(String esReceiver, String esTitle, String esContent) {
-        JavaMailSender mailSender = (JavaMailSender) SpringContextUtils.getBean("mailSender");
+        MailRuntimeConfig mailConfig = MailSenderHolder.getConfig();
+        JavaMailSender mailSender = MailSenderHolder.getMailSender(mailConfig);
+        String fromAddress = MailSenderHolder.getFromAddress(mailConfig);
         MimeMessage message = mailSender.createMimeMessage();
-        // 代码逻辑说明: 配置类数据获取
-        if(oConvertUtils.isEmpty(emailFrom)){
-            StaticConfig staticConfig = SpringContextUtils.getBean(StaticConfig.class);
-            setEmailFrom(staticConfig.getEmailFrom());
-        }
         cachedThreadPool.execute(()->{
             try {
                 log.info("============> 开始邮件发送，接收人："+esReceiver);
                 MimeMessageHelper helper = new MimeMessageHelper(message, true);
-                // 设置发送方邮箱地址
-                helper.setFrom(emailFrom);
+                helper.setFrom(fromAddress);
                 helper.setTo(esReceiver);
                 helper.setSubject(esTitle);
                 helper.setText(esContent, true);
                 mailSender.send(message);
                 log.info("============> 邮件发送成功，接收人："+esReceiver);
-            } catch (MessagingException e) {
-                log.error("============> 邮件发送失败，接收人："+esReceiver, e.getMessage());
+            } catch (Exception e) {
+                log.error("============> 邮件发送失败，接收人：{}，原因：{}", esReceiver, e.getMessage());
             }
         });
     }
@@ -184,17 +173,14 @@ public class EmailSendMsgHandle implements ISendMsgHandle {
      * @param title
      */
     private void sendEmail(String email, String content, String title){
-        JavaMailSender mailSender = (JavaMailSender) SpringContextUtils.getBean("mailSender");
+        MailRuntimeConfig mailConfig = MailSenderHolder.getConfig();
+        JavaMailSender mailSender = MailSenderHolder.getMailSender(mailConfig);
+        String fromAddress = MailSenderHolder.getFromAddress(mailConfig);
         MimeMessage message = mailSender.createMimeMessage();
-        if (oConvertUtils.isEmpty(emailFrom)) {
-            StaticConfig staticConfig = SpringContextUtils.getBean(StaticConfig.class);
-            setEmailFrom(staticConfig.getEmailFrom());
-        }
         cachedThreadPool.execute(()->{
             try {
                 MimeMessageHelper helper = new MimeMessageHelper(message, true);
-                // 设置发送方邮箱地址
-                helper.setFrom(emailFrom);
+                helper.setFrom(fromAddress);
                 helper.setTo(email);
                 //设置抄送人
                 helper.setCc(email);
@@ -202,8 +188,8 @@ public class EmailSendMsgHandle implements ISendMsgHandle {
                 helper.setText(content, true);
                 mailSender.send(message);
                 log.info("============> 邮件发送成功，接收人："+email);
-            } catch (MessagingException e) {
-                log.warn("============> 邮件发送失败，接收人："+email, e.getMessage());
+            } catch (Exception e) {
+                log.warn("============> 邮件发送失败，接收人：{}，原因：{}", email, e.getMessage());
             }
         });
     }
@@ -252,9 +238,7 @@ public class EmailSendMsgHandle implements ISendMsgHandle {
      * @return
      */
     private boolean isTimeJobSendEmail(String toUser, String title, String content) {
-        StaticConfig staticConfig = SpringContextUtils.getBean(StaticConfig.class);
-        Boolean timeJobSend = staticConfig.getTimeJobSend();
-        if(null != timeJobSend && timeJobSend){
+        if (MailSenderHolder.isTimeJobSendEnabled()) {
             this.addSysSmsSend(toUser,title,content);
             return true;
         }

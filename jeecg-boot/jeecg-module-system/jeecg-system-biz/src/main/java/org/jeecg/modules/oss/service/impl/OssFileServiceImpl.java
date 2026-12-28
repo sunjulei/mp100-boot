@@ -38,8 +38,8 @@ public class OssFileServiceImpl extends ServiceImpl<OssFileMapper, OssFile> impl
 	@Override
 	public boolean delete(OssFile ossFile) {
 		try {
-			this.removeById(ossFile.getId());
 			OssBootUtil.deleteUrl(ossFile.getUrl());
+			this.removeById(ossFile.getId());
 		}
 		catch (Exception ex) {
 			log.error(ex.getMessage(),ex);

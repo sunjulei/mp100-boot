@@ -55,6 +55,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
@@ -621,7 +622,7 @@ public class EmbeddingHandler implements IEmbeddingHandler {
     }
 
     /**
-     * 查询向量模型数据，若未指定或不存在则回退到 yml 中配置的默认向量模型
+     * 查询向量模型数据，若未指定或不存在则回退到默认向量模型配置
      *
      * @param modelId
      * @return
@@ -638,23 +639,23 @@ public class EmbeddingHandler implements IEmbeddingHandler {
                 if (model.getActivateFlag() != null && model.getActivateFlag() == 1) {
                     return model;
                 }
-                log.warn("向量模型[{}]未激活，尝试使用 yml 中配置的默认向量模型", modelId);
+                log.warn("向量模型[{}]未激活，尝试使用默认向量模型配置", modelId);
             }
         }
-        // 回退到 yml 默认向量模型
+        // 回退到默认向量模型配置
         if (aiChatConfig != null && oConvertUtils.isNotEmpty(aiChatConfig.getAiModelEmbed().getApiKey())) {
-            log.info("使用 yml 中配置的默认向量模型: {}", aiChatConfig.getAiModelEmbed().getModel());
+            log.info("使用默认向量模型配置: {}", aiChatConfig.getAiModelEmbed().getModel());
             return buildDefaultEmbedModel(aiChatConfig.getAiModelEmbed());
         }
-        AssertUtils.assertNotEmpty("向量模型不能为空，请先配置向量模型或在 yml 中设置默认向量模型(jeecg.ai-chat.ai-model-embed)", modelId);
+        AssertUtils.assertNotEmpty("向量模型不能为空，请在 AI模型配置页激活向量模型或在第三方配置的默认向量模型页签中设置", modelId);
         return null;
         //update-end---author:wangshuai---date:2026-03-09---for:【QQYUN-14645】添加默认向量模型---
     }
 
     /**
-     * 根据 yml 配置构建默认向量模型对象
+     * 根据默认向量模型配置构建模型对象
      *
-     * @param embedConfig yml 中的向量模型配置
+     * @param embedConfig 默认向量模型配置
      * @return AiragModel
      */
     private AiragModel buildDefaultEmbedModel(AiChatConfig.ModelConfig embedConfig) {
@@ -679,9 +680,12 @@ public class EmbeddingHandler implements IEmbeddingHandler {
      */
     private EmbeddingStore<TextSegment> getEmbedStore(AiragModel model) {
         AssertUtils.assertNotEmpty("未配置模型", model);
+        AssertUtils.assertNotEmpty("向量库连接未配置或未启用，请在第三方配置的 pgvector 向量库页签中设置", embedStoreConfigBean.getHost());
         String modelId = model.getId();
-        String connectionInfo = embedStoreConfigBean.getHost() + embedStoreConfigBean.getPort() + embedStoreConfigBean.getDatabase();
-        String key = modelId + connectionInfo;
+        int fingerprint = Objects.hash(embedStoreConfigBean.getHost(), embedStoreConfigBean.getPort(),
+                embedStoreConfigBean.getDatabase(), embedStoreConfigBean.getUser(),
+                embedStoreConfigBean.getPassword(), embedStoreConfigBean.getTable(), model.getCredential());
+        String key = modelId + "|" + model.getModelName() + "|" + model.getBaseUrl() + "|" + fingerprint;
         if (EMBED_STORE_CACHE.containsKey(key)) {
             return EMBED_STORE_CACHE.get(key);
         }
@@ -726,6 +730,34 @@ public class EmbeddingHandler implements IEmbeddingHandler {
                 .build();
         EMBED_STORE_CACHE.put(key, embeddingStore);
         return embeddingStore;
+    }
+
+    public static void clearEmbedStoreCache() {
+        for (EmbeddingStore<TextSegment> store : EMBED_STORE_CACHE.values()) {
+            closeStoreDataSource(store);
+        }
+        EMBED_STORE_CACHE.clear();
+    }
+
+    private static void closeStoreDataSource(EmbeddingStore<TextSegment> store) {
+        try {
+            Class<?> type = store.getClass();
+            while (type != null) {
+                try {
+                    Field field = type.getDeclaredField("datasource");
+                    field.setAccessible(true);
+                    Object dataSource = field.get(store);
+                    if (dataSource instanceof AutoCloseable closeable) {
+                        closeable.close();
+                    }
+                    return;
+                } catch (NoSuchFieldException ignored) {
+                    type = type.getSuperclass();
+                }
+            }
+        } catch (Exception e) {
+            log.debug("关闭旧向量库连接池异常：{}", e.getMessage());
+        }
     }
 
     /**

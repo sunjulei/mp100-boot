@@ -3,6 +3,7 @@ package org.jeecg.common.util.oss;
 import com.aliyun.oss.ClientConfiguration;
 import com.aliyun.oss.OSSClient;
 import com.aliyun.oss.common.auth.DefaultCredentialProvider;
+import com.aliyun.oss.common.comm.Protocol;
 import com.aliyun.oss.model.CannedAccessControlList;
 import com.aliyun.oss.model.OSSObject;
 import com.aliyun.oss.model.PutObjectResult;
@@ -14,6 +15,7 @@ import org.jeecg.common.util.CommonUtils;
 import org.jeecg.common.util.filter.SsrfFileTypeFilter;
 import org.jeecg.common.util.filter.StrAttackFilter;
 import org.jeecg.common.util.oConvertUtils;
+import org.jeecg.config.oss.StorageConfigHolder;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.BufferedInputStream;
@@ -22,6 +24,7 @@ import java.io.InputStream;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.util.Date;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -32,60 +35,98 @@ import java.util.UUID;
 @Slf4j
 public class OssBootUtil {
 
-    private static String endPoint;
-    private static String accessKeyId;
-    private static String accessKeySecret;
-    private static String bucketName;
-    private static String staticDomain;
+    private static volatile String endPoint;
+    private static volatile String accessKeyId;
+    private static volatile String accessKeySecret;
+    private static volatile String bucketName;
+    private static volatile String staticDomain;
 
-    public static void setEndPoint(String endPoint) {
-        OssBootUtil.endPoint = endPoint;
+    public static synchronized void setEndPoint(String endPoint) {
+        OssBootUtil.endPoint = normalizeEndpoint(endPoint);
+        resetClient();
     }
 
-    public static void setAccessKeyId(String accessKeyId) {
+    public static synchronized void setAccessKeyId(String accessKeyId) {
         OssBootUtil.accessKeyId = accessKeyId;
+        resetClient();
     }
 
-    public static void setAccessKeySecret(String accessKeySecret) {
+    public static synchronized void setAccessKeySecret(String accessKeySecret) {
         OssBootUtil.accessKeySecret = accessKeySecret;
+        resetClient();
     }
 
-    public static void setBucketName(String bucketName) {
+    public static synchronized void setBucketName(String bucketName) {
         OssBootUtil.bucketName = bucketName;
+        resetClient();
     }
 
-    public static void setStaticDomain(String staticDomain) {
-        OssBootUtil.staticDomain = staticDomain;
+    public static synchronized void setStaticDomain(String staticDomain) {
+        OssBootUtil.staticDomain = stripTrailingSlash(staticDomain);
+        resetClient();
+    }
+
+    public static synchronized void configure(String endPoint, String accessKeyId, String accessKeySecret,
+                                              String bucketName, String staticDomain) {
+        String normalizedEndPoint = normalizeEndpoint(endPoint);
+        String normalizedStaticDomain = stripTrailingSlash(staticDomain);
+        if (Objects.equals(OssBootUtil.endPoint, normalizedEndPoint)
+                && Objects.equals(OssBootUtil.accessKeyId, accessKeyId)
+                && Objects.equals(OssBootUtil.accessKeySecret, accessKeySecret)
+                && Objects.equals(OssBootUtil.bucketName, bucketName)
+                && Objects.equals(OssBootUtil.staticDomain, normalizedStaticDomain)) {
+            return;
+        }
+        OssBootUtil.endPoint = normalizedEndPoint;
+        OssBootUtil.accessKeyId = accessKeyId;
+        OssBootUtil.accessKeySecret = accessKeySecret;
+        OssBootUtil.bucketName = bucketName;
+        OssBootUtil.staticDomain = normalizedStaticDomain;
+        resetClient();
+    }
+
+    public static synchronized void clearConfig() {
+        endPoint = null;
+        accessKeyId = null;
+        accessKeySecret = null;
+        bucketName = null;
+        staticDomain = null;
+        resetClient();
     }
 
     public static String getStaticDomain() {
+        StorageConfigHolder.ensureOssConfig();
         return staticDomain;
     }
 
     public static String getEndPoint() {
+        StorageConfigHolder.ensureOssConfig();
         return endPoint;
     }
 
     public static String getAccessKeyId() {
+        StorageConfigHolder.ensureOssConfig();
         return accessKeyId;
     }
 
     public static String getAccessKeySecret() {
+        StorageConfigHolder.ensureOssConfig();
         return accessKeySecret;
     }
 
     public static String getBucketName() {
+        StorageConfigHolder.ensureOssConfig();
         return bucketName;
     }
 
     public static OSSClient getOssClient() {
-        return ossClient;
+        return ensureOssReady();
     }
 
     /**
      * oss 工具客户端
      */
-    private static OSSClient ossClient = null;
+    private static volatile OSSClient ossClient = null;
 
     /**
      * 上传文件至阿里云 OSS
@@ -101,7 +142,7 @@ public class OssBootUtil {
         SsrfFileTypeFilter.checkUploadFileType(file);
 
         String filePath = null;
-        initOss(endPoint, accessKeyId, accessKeySecret);
+        OSSClient client = ensureOssReady();
         StringBuilder fileUrl = new StringBuilder();
         String newBucket = bucketName;
         if(oConvertUtils.isNotEmpty(customBucket)){
@@ -109,8 +150,8 @@ public class OssBootUtil {
         }
         try {
             //判断桶是否存在,不存在则创建桶
-            if(!ossClient.doesBucketExist(newBucket)){
-                ossClient.createBucket(newBucket);
+            if(!client.doesBucketExist(newBucket)){
+                client.createBucket(newBucket);
             }
             // 获取文件名
             String orgName = file.getOriginalFilename();
@@ -133,9 +174,9 @@ public class OssBootUtil {
             } else {
                 filePath = "https://" + newBucket + "." + endPoint + SymbolConstant.SINGLE_SLASH + fileUrl;
             }
-            PutObjectResult result = ossClient.putObject(newBucket, fileUrl.toString(), file.getInputStream());
+            PutObjectResult result = client.putObject(newBucket, fileUrl.toString(), file.getInputStream());
             // 设置权限(公开读)
-//            ossClient.setBucketAcl(newBucket, CannedAccessControlList.PublicRead);
+//            client.setBucketAcl(newBucket, CannedAccessControlList.PublicRead);
             if (result != null) {
                 log.info("------OSS文件上传成功------" + fileUrl);
             }
@@ -155,6 +196,7 @@ public class OssBootUtil {
     * @Return: java.lang.String
     */
     public static String getOriginalUrl(String url) {
+        StorageConfigHolder.ensureOssConfig();
         String originalDomain = "https://" + bucketName + "." + endPoint;
         if(oConvertUtils.isNotEmpty(staticDomain) && url.indexOf(staticDomain)!=-1){
             url = url.replace(staticDomain,originalDomain);
@@ -183,7 +225,7 @@ public class OssBootUtil {
      */
     public static String upload(FileItemStream file, String fileDir) {
         String filePath = null;
-        initOss(endPoint, accessKeyId, accessKeySecret);
+        OSSClient client = ensureOssReady();
         StringBuilder fileUrl = new StringBuilder();
         try {
             String suffix = file.getName().substring(file.getName().lastIndexOf('.'));
@@ -198,9 +240,9 @@ public class OssBootUtil {
             } else {
                 filePath = "https://" + bucketName + "." + endPoint + SymbolConstant.SINGLE_SLASH + fileUrl;
             }
-            PutObjectResult result = ossClient.putObject(bucketName, fileUrl.toString(), file.openStream());
+            PutObjectResult result = client.putObject(bucketName, fileUrl.toString(), file.openStream());
             // 设置权限(公开读)
-            ossClient.setBucketAcl(bucketName, CannedAccessControlList.PublicRead);
+            client.setBucketAcl(bucketName, CannedAccessControlList.PublicRead);
             if (result != null) {
                 log.info("------OSS文件上传成功------" + fileUrl);
             }
@@ -224,20 +266,23 @@ public class OssBootUtil {
      * @param url
      */
     public static void deleteUrl(String url,String bucket) {
+        OSSClient client = ensureOssReady();
         String newBucket = bucketName;
         if(oConvertUtils.isNotEmpty(bucket)){
             newBucket = bucket;
         }
-        String bucketUrl = "";
-        if (oConvertUtils.isNotEmpty(staticDomain) && staticDomain.toLowerCase().startsWith(CommonConstant.STR_HTTP)) {
-            bucketUrl = staticDomain + SymbolConstant.SINGLE_SLASH ;
-        } else {
-            bucketUrl = "https://" + newBucket + "." + endPoint + SymbolConstant.SINGLE_SLASH;
+        String staticBucketUrl = staticDomain + SymbolConstant.SINGLE_SLASH;
+        String httpsBucketUrl = "https://" + newBucket + "." + endPoint + SymbolConstant.SINGLE_SLASH;
+        String httpBucketUrl = "http://" + newBucket + "." + endPoint + SymbolConstant.SINGLE_SLASH;
+        if (oConvertUtils.isNotEmpty(staticDomain) && staticDomain.toLowerCase().startsWith(CommonConstant.STR_HTTP)
+                && url.startsWith(staticBucketUrl)) {
+            url = url.substring(staticBucketUrl.length());
+        } else if (url.startsWith(httpsBucketUrl)) {
+            url = url.substring(httpsBucketUrl.length());
+        } else if (url.startsWith(httpBucketUrl)) {
+            url = url.substring(httpBucketUrl.length());
         }
-        //TODO 暂时不允许删除云存储的文件
-        //initOss(endPoint, accessKeyId, accessKeySecret);
-        url = url.replace(bucketUrl,"");
-        ossClient.deleteObject(newBucket, url);
+        client.deleteObject(newBucket, url);
     }
 
     /**
@@ -245,7 +290,8 @@ public class OssBootUtil {
      * @param fileName
      */
     public static void delete(String fileName) {
-        ossClient.deleteObject(bucketName, fileName);
+        OSSClient client = ensureOssReady();
+        client.deleteObject(bucketName, fileName);
     }
 
     /**
@@ -259,14 +305,14 @@ public class OssBootUtil {
     public static InputStream getOssFile(String objectName,String bucket){
         InputStream inputStream = null;
         try{
+            OSSClient client = ensureOssReady();
             String newBucket = bucketName;
             if(oConvertUtils.isNotEmpty(bucket)){
                 newBucket = bucket;
             }
-            initOss(endPoint, accessKeyId, accessKeySecret);
             // 代码逻辑说明: 替换objectName前缀，防止key不一致导致获取不到文件----
             objectName = OssBootUtil.replacePrefix(objectName,bucket);
-            OSSObject ossObject = ossClient.getObject(newBucket,objectName);
+            OSSObject ossObject = client.getObject(newBucket,objectName);
             inputStream = new BufferedInputStream(ossObject.getObjectContent());
         }catch (Exception e){
             log.info("文件获取失败" + e.getMessage());
@@ -293,12 +339,12 @@ public class OssBootUtil {
      * @return 预签名URL字符串，文件不存在或失败返回null
      */
     public static String getObjectUrl(String bucketName, String objectName, Date expires) {
-        initOss(endPoint, accessKeyId, accessKeySecret);
         try{
+            OSSClient client = ensureOssReady();
             // 代码逻辑说明: 替换objectName前缀，防止key不一致导致获取不到文件----
             objectName = OssBootUtil.replacePrefix(objectName,bucketName);
-            if(ossClient.doesObjectExist(bucketName,objectName)){
-                URL url = ossClient.generatePresignedUrl(bucketName,objectName,expires);
+            if(client.doesObjectExist(bucketName,objectName)){
+                URL url = client.generatePresignedUrl(bucketName,objectName,expires);
                 //log.info("原始url : {}", url.toString());
                 //log.info("decode url : {}", URLDecoder.decode(url.toString(), "UTF-8"));
                 //【issues/4023】问题 oss外链经过转编码后，部分无效，大概在三分一；无需转编码直接返回即可 #4023
@@ -315,13 +361,59 @@ public class OssBootUtil {
      *
      * @return
      */
-    private static OSSClient initOss(String endpoint, String accessKeyId, String accessKeySecret) {
+    private static synchronized OSSClient initOss(String endpoint, String accessKeyId, String accessKeySecret) {
         if (ossClient == null) {
-            ossClient = new OSSClient(endpoint,
-                    new DefaultCredentialProvider(accessKeyId, accessKeySecret),
-                    new ClientConfiguration());
+            ClientConfiguration configuration = new ClientConfiguration();
+            String sdkEndpoint = endpoint;
+            if (!endpoint.startsWith("http://") && !endpoint.startsWith("https://")) {
+                sdkEndpoint = "https://" + endpoint;
+            }
+            configuration.setProtocol(sdkEndpoint.startsWith("http://") ? Protocol.HTTP : Protocol.HTTPS);
+            ossClient = new OSSClient(sdkEndpoint,
+                    new DefaultCredentialProvider(accessKeyId, accessKeySecret), configuration);
         }
         return ossClient;
+    }
+
+    private static OSSClient ensureOssReady() {
+        StorageConfigHolder.ensureOssConfig();
+        return getOrCreateClient();
+    }
+
+    private static synchronized OSSClient getOrCreateClient() {
+        if (oConvertUtils.isEmpty(endPoint) || oConvertUtils.isEmpty(accessKeyId)
+                || oConvertUtils.isEmpty(accessKeySecret) || oConvertUtils.isEmpty(bucketName)) {
+            throw new IllegalStateException("阿里云OSS配置未完成，请先在对象存储页面进行OSS配置");
+        }
+        return initOss(endPoint, accessKeyId, accessKeySecret);
+    }
+
+    private static synchronized void resetClient() {
+        ossClient = null;
+    }
+
+    private static String normalizeEndpoint(String endpoint) {
+        if (endpoint == null) {
+            return null;
+        }
+        String value = endpoint.trim();
+        if (value.startsWith("http://")) {
+            value = value.substring(7);
+        } else if (value.startsWith("https://")) {
+            value = value.substring(8);
+        }
+        return stripTrailingSlash(value);
+    }
+
+    private static String stripTrailingSlash(String value) {
+        if (value == null) {
+            return null;
+        }
+        String result = value.trim();
+        while (result.endsWith(SymbolConstant.SINGLE_SLASH) && !result.isEmpty()) {
+            result = result.substring(0, result.length() - 1);
+        }
+        return result;
     }
 
 
@@ -336,15 +428,15 @@ public class OssBootUtil {
     public static String upload(InputStream stream, String relativePath) {
         String filePath = null;
         String fileUrl = relativePath;
-        initOss(endPoint, accessKeyId, accessKeySecret);
+        OSSClient client = ensureOssReady();
         if (oConvertUtils.isNotEmpty(staticDomain) && staticDomain.toLowerCase().startsWith(CommonConstant.STR_HTTP)) {
             filePath = staticDomain + SymbolConstant.SINGLE_SLASH + relativePath;
         } else {
             filePath = "https://" + bucketName + "." + endPoint + SymbolConstant.SINGLE_SLASH + fileUrl;
         }
-        PutObjectResult result = ossClient.putObject(bucketName, fileUrl.toString(),stream);
+        PutObjectResult result = client.putObject(bucketName, fileUrl.toString(),stream);
         // 设置权限(公开读)
-        ossClient.setBucketAcl(bucketName, CannedAccessControlList.PublicRead);
+        client.setBucketAcl(bucketName, CannedAccessControlList.PublicRead);
         if (result != null) {
             log.info("------OSS文件上传成功------" + fileUrl);
         }

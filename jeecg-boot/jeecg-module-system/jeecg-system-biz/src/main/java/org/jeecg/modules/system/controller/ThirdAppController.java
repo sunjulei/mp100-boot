@@ -31,6 +31,7 @@ import org.jeecg.modules.system.service.impl.ThirdAppWechatEnterpriseServiceImpl
 import org.jeecg.modules.system.vo.thirdapp.JwSysUserDepartVo;
 import org.jeecg.modules.system.vo.thirdapp.JwUserDepartVo;
 import org.jeecg.modules.system.vo.thirdapp.SyncInfoVo;
+import org.jeecg.modules.system.vo.thirdapp.ThirdPlatformConfigVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -39,6 +40,8 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * 第三方App对接
@@ -48,6 +51,8 @@ import java.util.Map;
 @RestController("thirdAppController")
 @RequestMapping("/sys/thirdApp")
 public class ThirdAppController {
+
+    private static final Set<String> LEGACY_IM_TYPES = Set.of("dingtalk", "wechat_enterprise", "feishu");
 
     @Autowired
     ThirdAppWechatEnterpriseServiceImpl wechatEnterpriseService;
@@ -386,6 +391,8 @@ public class ThirdAppController {
     @RequestMapping(value = "/addThirdAppConfig", method = RequestMethod.POST)
     public Result<String> addThirdAppConfig(@RequestBody SysThirdAppConfig appConfig) {
         Result<String> result = new Result<>();
+        assertLegacyImThirdType(appConfig != null ? appConfig.getThirdType() : null);
+        appConfig.setConfigJson(null);
         //根据当前登录租户id和第三方类别判断是否已经创建
         Integer tenantId = oConvertUtils.isNotEmpty(appConfig.getTenantId()) ? appConfig.getTenantId() : oConvertUtils.getInt(TenantContext.getTenant(), 0);
         //update-begin---author:scott ---date:20261020  for：权限+对象级双重校验：admin/system:third:config:add权限码/本租户组织账户管理员三选一放行，防止任意登录用户新建其他租户的第三方配置-----------
@@ -398,13 +405,15 @@ public class ThirdAppController {
         }
         String clientId = appConfig.getClientId();
         //通过应用key获取第三方配置
-        List<SysThirdAppConfig> thirdAppConfigByClientId = appConfigService.getThirdAppConfigByClientId(clientId);
-        if(CollectionUtil.isNotEmpty(thirdAppConfigByClientId)){
-            result.error500("AppKey已存在，请勿重复添加");
-            return result;
+        if (oConvertUtils.isNotEmpty(clientId)) {
+            List<SysThirdAppConfig> thirdAppConfigByClientId = appConfigService.getThirdAppConfigByClientId(clientId);
+            if (CollectionUtil.isNotEmpty(thirdAppConfigByClientId)) {
+                result.error500("AppKey已存在，请勿重复添加");
+                return result;
+            }
         }
         try {
-            appConfig.setTenantId(oConvertUtils.getInt(TenantContext.getTenant(),0));
+            appConfig.setTenantId(tenantId);
             appConfigService.save(appConfig);
             result.success("添加成功！");
         } catch (Exception e) {
@@ -428,15 +437,18 @@ public class ThirdAppController {
             result.error500("数据不存在");
             return result;
         }
+        assertLegacyImThirdType(config.getThirdType());
+        if (appConfig.getThirdType() != null) {
+            assertLegacyImThirdType(appConfig.getThirdType());
+        }
         //update-begin---author:wangshuai ---date:20261021  for：校验当前用户能否管理指定租户的第三方集成配置-----------
         assertThirdConfigManager(config.getTenantId(), "system:third:config:edit");
         //update-end---author:wangshuai ---date:20261021  for：校验当前用户能否管理指定租户的第三方集成配置-----------
         String clientId = appConfig.getClientId();
         //如果编辑的应用key,和数据库中的不一致，需要判断应用key是否已存在
-        if(!clientId.equals(config.getClientId())){
-            //通过应用key获取第三方配置
+        if (!Objects.equals(clientId, config.getClientId()) && oConvertUtils.isNotEmpty(clientId)) {
             List<SysThirdAppConfig> thirdAppConfigByClientId = appConfigService.getThirdAppConfigByClientId(clientId);
-            if(CollectionUtil.isNotEmpty(thirdAppConfigByClientId)){
+            if (CollectionUtil.isNotEmpty(thirdAppConfigByClientId)) {
                 result.error500("AppKey已存在，请勿重复添加");
                 return result;
             }
@@ -444,7 +456,7 @@ public class ThirdAppController {
         //update-begin---author:wangshuai ---date:20261021  for：校验当前用户能否管理指定租户的第三方集成配置-----------
         config.setAgentId(appConfig.getAgentId());
         config.setClientId(clientId);
-        if (oConvertUtils.isNotEmpty(appConfig.getClientSecret())) {
+        if (oConvertUtils.isNotEmpty(appConfig.getClientSecret()) && !"******".equals(appConfig.getClientSecret())) {
             config.setClientSecret(appConfig.getClientSecret());
         }
         config.setCorpId(appConfig.getCorpId());
@@ -474,6 +486,7 @@ public class ThirdAppController {
             result.error500("数据不存在");
             return result;
         }
+        assertLegacyImThirdType(config.getThirdType());
         try {
             appConfigService.removeById(id);
             result.success("解绑成功！");
@@ -495,6 +508,7 @@ public class ThirdAppController {
     @GetMapping("/getThirdConfigByTenantId")
     public Result<SysThirdAppConfig> getThirdAppByTenantId(@RequestParam(name = "tenantId", required = false) Integer tenantId,
                                                            @RequestParam(name = "thirdType") String thirdType) {
+        assertLegacyImThirdType(thirdType);
         if (MybatisPlusSaasConfig.OPEN_SYSTEM_TENANT_CONTROL) {
             if (tenantId == null) {
                 return Result.error("开启多租户模式，租户ID参数不允许为空！");
@@ -512,7 +526,7 @@ public class ThirdAppController {
         LambdaQueryWrapper<SysThirdAppConfig> query = new LambdaQueryWrapper<>();
         query.eq(SysThirdAppConfig::getThirdType,thirdType);
         query.eq(SysThirdAppConfig::getTenantId,tenantId);
-        SysThirdAppConfig sysThirdAppConfig = appConfigService.getOne(query);
+        SysThirdAppConfig sysThirdAppConfig = appConfigService.getOne(query, false);
         result.setSuccess(true);
         result.setResult(sysThirdAppConfig);
         return result;
@@ -656,6 +670,29 @@ public class ThirdAppController {
         return Result.ok(jwSysUserDepartVos);
     }
 
+    @GetMapping("/getThirdPlatformConfig")
+    @RequiresPermissions("system:third:config:query")
+    public Result<ThirdPlatformConfigVO> getThirdPlatformConfig(@RequestParam("thirdType") String thirdType) {
+        try {
+            return Result.OK(appConfigService.getPlatformConfig(thirdType));
+        } catch (Exception e) {
+            log.warn("查询平台第三方配置失败，thirdType={}：{}", thirdType, e.getMessage());
+            return Result.error(e.getMessage());
+        }
+    }
+
+    @PostMapping("/saveThirdPlatformConfig")
+    @RequiresPermissions("system:third:config:edit")
+    public Result<String> saveThirdPlatformConfig(@RequestBody ThirdPlatformConfigVO input) {
+        try {
+            appConfigService.savePlatformConfig(input);
+            return Result.OK("配置保存成功，已实时生效");
+        } catch (Exception e) {
+            log.warn("保存平台第三方配置失败，thirdType={}：{}", input != null ? input.getThirdType() : null, e.getMessage());
+            return Result.error(e.getMessage());
+        }
+    }
+
     //update-begin---author:wangshuai ---date:2026101  for：校验当前用户能否管理指定租户的第三方集成配置 ---
     /*
      * 校验当前用户能否管理指定租户的第三方集成配置：admin/系统租户管理员放行，持有 permCodes 中任一权限码放行，
@@ -665,8 +702,14 @@ public class ThirdAppController {
      * @param permCodes 允许放行的按钮权限码（新增/编辑/查询各自独立的权限码，调用方按自己的动作传对应的码）
      * @author wangshuai
      */
+    private void assertLegacyImThirdType(String thirdType) {
+        if (!LEGACY_IM_TYPES.contains(thirdType)) {
+            throw new JeecgBootBizTipException("该接口仅支持钉钉、企业微信、飞书配置，平台配置请使用平台第三方配置接口");
+        }
+    }
+
     private void assertThirdConfigManager(Integer tenantId, String... permCodes) {
-        if (SysRoleEnum.hasAnyRole(SysRoleEnum.ADMIN, SysRoleEnum.TENANT_ADMIN)) {
+        if (SysRoleEnum.hasAnyRole(SysRoleEnum.ADMIN)) {
             return;
         }
         for (String permCode : permCodes) {
@@ -674,11 +717,18 @@ public class ThirdAppController {
                 return;
             }
         }
-        try {
-            sysTenantPackService.izHaveManageUserAuth(String.valueOf(tenantId));
-        } catch (Exception e) {
-            throw new JeecgBootBizTipException("无权限，请联系管理员");
+        if (tenantId != null && tenantId != 0
+                && tenantId.equals(oConvertUtils.getInt(TenantContext.getTenant(), -1))) {
+            if (SysRoleEnum.hasAnyRole(SysRoleEnum.TENANT_ADMIN)) {
+                return;
+            }
+            try {
+                sysTenantPackService.izHaveManageUserAuth(String.valueOf(tenantId));
+                return;
+            } catch (Exception ignored) {
+            }
         }
+        throw new JeecgBootBizTipException("无权限，请联系管理员");
     }
     //update-end---author:wangshuai ---date:20261021  for：校验当前用户能否管理指定租户的第三方集成配置-----------
 }

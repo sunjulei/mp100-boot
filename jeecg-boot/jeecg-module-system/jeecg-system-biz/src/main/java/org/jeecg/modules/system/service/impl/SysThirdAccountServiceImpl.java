@@ -16,6 +16,7 @@ import org.jeecg.common.util.PasswordUtil;
 import org.jeecg.common.util.UUIDGenerator;
 import org.jeecg.common.util.oConvertUtils;
 import org.jeecg.modules.system.entity.SysRole;
+import org.jeecg.modules.system.entity.SysThirdAppConfig;
 import org.jeecg.modules.system.entity.SysThirdAccount;
 import org.jeecg.modules.system.entity.SysUser;
 import org.jeecg.modules.system.entity.SysUserRole;
@@ -25,13 +26,14 @@ import org.jeecg.modules.system.mapper.SysUserMapper;
 import org.jeecg.modules.system.mapper.SysUserRoleMapper;
 import org.jeecg.modules.system.model.ThirdLoginModel;
 import org.jeecg.modules.system.service.ISysThirdAccountService;
+import org.jeecg.modules.system.service.ISysThirdAppConfigService;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 /**
  * @Description: 第三方登录账号表
@@ -53,10 +55,8 @@ public class SysThirdAccountServiceImpl extends ServiceImpl<SysThirdAccountMappe
     @Autowired
     private SysUserRoleMapper sysUserRoleMapper;
     
-    @Value("${justauth.type.DINGTALK.client-id:}")
-    private String dingTalkClientId;   
-    @Value("${justauth.type.DINGTALK.client-secret:}")
-    private String dingTalkClientSecret;
+    @Autowired
+    private ISysThirdAppConfigService appConfigService;
     
     @Override
     public void updateThirdUserId(SysUser sysUser,String thirdUserUuid) {
@@ -182,11 +182,30 @@ public class SysThirdAccountServiceImpl extends ServiceImpl<SysThirdAccountMappe
         user.setTenantId(tenantId);
         //=============begin 判断如果是钉钉的情况下，需要将第三方的用户id查询出来，发送模板的时候有用==========
         if(CommonConstant.DINGTALK.toLowerCase().equals(tlm.getSource())){
-            AccessToken accessToken = JdtBaseAPI.getAccessToken(dingTalkClientId, dingTalkClientSecret);
-            Response<String> getUserIdRes = JdtUserAPI.getUseridByUnionid(tlm.getUuid(), accessToken.getAccessToken());
-            if (getUserIdRes.isSuccess()) {
-                user.setThirdUserId(getUserIdRes.getResult());
-            }else{
+            String clientId = null;
+            String clientSecret = null;
+            Map<String, Object> loginConfig = appConfigService.getEnabledConfig("login_dingtalk");
+            if (loginConfig != null) {
+                clientId = loginConfig.get("clientId") == null ? null : loginConfig.get("clientId").toString();
+                clientSecret = loginConfig.get("clientSecret") == null ? null : loginConfig.get("clientSecret").toString();
+            }
+            if (oConvertUtils.isEmpty(clientId) || oConvertUtils.isEmpty(clientSecret)) {
+                SysThirdAppConfig imConfig = appConfigService.getThirdConfigByThirdType(CommonConstant.TENANT_ID_DEFAULT_VALUE, "dingtalk");
+                if (imConfig != null) {
+                    clientId = imConfig.getClientId();
+                    clientSecret = imConfig.getClientSecret();
+                }
+            }
+            if (oConvertUtils.isNotEmpty(clientId) && oConvertUtils.isNotEmpty(clientSecret)) {
+                try {
+                    AccessToken accessToken = JdtBaseAPI.getAccessToken(clientId, clientSecret);
+                    Response<String> getUserIdRes = JdtUserAPI.getUseridByUnionid(tlm.getUuid(), accessToken.getAccessToken());
+                    user.setThirdUserId(getUserIdRes.isSuccess() ? getUserIdRes.getResult() : tlm.getUuid());
+                } catch (Exception e) {
+                    log.warn("钉钉 unionId 转换 userId 失败，使用 unionId 保存：{}", e.getMessage());
+                    user.setThirdUserId(tlm.getUuid());
+                }
+            } else {
                 user.setThirdUserId(tlm.getUuid());
             }
         //=============end 判断如果是钉钉的情况下，需要将第三方的用户id查询出来，发送模板的时候有用==========

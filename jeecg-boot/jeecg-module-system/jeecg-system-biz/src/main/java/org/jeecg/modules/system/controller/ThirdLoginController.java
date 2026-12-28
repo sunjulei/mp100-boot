@@ -4,16 +4,14 @@ import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.RandomUtil;
 import com.alibaba.fastjson.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.xkcoding.justauth.AuthRequestFactory;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.extern.slf4j.Slf4j;
 import me.zhyd.oauth.model.AuthCallback;
 import me.zhyd.oauth.model.AuthResponse;
+import me.zhyd.oauth.cache.AuthStateCache;
 import me.zhyd.oauth.request.AuthRequest;
 import me.zhyd.oauth.utils.AuthStateUtils;
 import me.zhyd.oauth.utils.StringUtils;
-import me.zhyd.oauth.config.AuthConfig;
-import com.xkcoding.justauth.autoconfigure.JustAuthProperties;
 import org.jeecg.common.api.vo.Result;
 import org.jeecg.common.constant.CommonConstant;
 import org.jeecg.common.constant.enums.MessageTypeEnum;
@@ -31,6 +29,7 @@ import org.jeecg.modules.system.service.ISysThirdAccountService;
 import org.jeecg.modules.system.service.ISysThirdAppConfigService;
 import org.jeecg.modules.system.service.ISysUserService;
 import org.jeecg.modules.system.service.ISysDepartService;
+import org.jeecg.modules.system.util.ThirdPartyLoginSupport;
 import org.jeecg.modules.system.service.impl.ThirdAppDingtalkServiceImpl;
 import org.jeecg.modules.system.service.impl.ThirdAppFeishuServiceImpl;
 import org.jeecg.modules.system.service.impl.ThirdAppWechatEnterpriseServiceImpl;
@@ -51,6 +50,7 @@ import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 /**
  * @Author scott
@@ -71,7 +71,7 @@ public class ThirdLoginController {
 	@Autowired
     private RedisUtil redisUtil;
 	@Autowired
-	private AuthRequestFactory factory;
+	private AuthStateCache authStateCache;
 	@Autowired
 	private ISysDepartService sysDepartService;
 
@@ -87,9 +87,6 @@ public class ThirdLoginController {
 	private ThirdAppFeishuServiceImpl thirdAppFeishuService;
 
 	@Autowired
-	private JustAuthProperties justAuthProperties;
-
-	@Autowired
 	public ISysBaseAPI sysBaseAPI;
 
 	@Autowired
@@ -98,45 +95,40 @@ public class ThirdLoginController {
 	@RequestMapping("/render/{source}")
     public void render(@PathVariable("source") String source, HttpServletRequest request, HttpServletResponse response) throws IOException {
         log.info("第三方登录进入render：" + source);
-        //update-begin---author:liusq ---date:2026-05-13  for：【QQYUN-12767】飞书集成，手动调用飞书新版 OAuth2 API（绕过 JustAuth 废弃接口）-----------
+        Map<String, Object> loginConfig = getEnabledLoginConfig(source);
         if (CommonConstant.FEISHU.equalsIgnoreCase(source) || ThirdAppFeishuServiceImpl.THIRD_TYPE.equalsIgnoreCase(source)) {
-            SysThirdAppConfig feishuConfig = buildFeishuConfigFromYaml();
-            if (feishuConfig == null) {
-                feishuConfig = appConfigService.getThirdConfigByThirdType(CommonConstant.TENANT_ID_DEFAULT_VALUE, ThirdAppFeishuServiceImpl.THIRD_TYPE);
-            }
-            if (feishuConfig == null) {
-                response.setContentType("text/html;charset=UTF-8");
-                response.setCharacterEncoding("UTF-8");
-                response.getWriter().write("飞书应用尚未配置，请联系管理员");
+            if (!ThirdPartyLoginSupport.isConfigured(loginConfig, false)) {
+                writeHtmlMessage(response, "飞书扫码登录尚未配置或未启用，请联系管理员");
                 return;
             }
-            // 将租户ID编码进state，格式：{tenantId}_{uuid}，callback时解析租户ID实现多租户精确查询
-            //update-begin---author:liusq ---date:2026-05-15  for：【QQYUN-12767】飞书扫码登录改用yml配置，兼容tenantId为null的情况-----------
-            Integer renderTenantId = feishuConfig.getTenantId() != null ? feishuConfig.getTenantId() : CommonConstant.TENANT_ID_DEFAULT_VALUE;
-            String state = renderTenantId + "_" + AuthStateUtils.createState();
-            //update-end---author:liusq ---date:2026-05-15  for：【QQYUN-12767】飞书扫码登录改用yml配置，兼容tenantId为null的情况-----------
-            String redirectUri = CommonUtils.getBaseUrl(request) + "/sys/thirdLogin/feishu/callback";
-            String authorizeUrl = thirdAppFeishuService.buildAuthorizeUrl(feishuConfig, redirectUri, state);
-            log.info("飞书登录认证地址：{}", authorizeUrl);
+            try {
+                SysThirdAppConfig feishuConfig = ThirdPartyLoginSupport.toFeishuAppConfig(loginConfig);
+                String state = CommonConstant.TENANT_ID_DEFAULT_VALUE + "_" + AuthStateUtils.createState();
+                String redirectUri = ThirdPartyLoginSupport.resolveRedirectUri(loginConfig, "feishu", CommonUtils.getBaseUrl(request));
+                String authorizeUrl = thirdAppFeishuService.buildAuthorizeUrl(feishuConfig, redirectUri, state);
+                response.sendRedirect(authorizeUrl);
+            } catch (Exception e) {
+                log.warn("构造飞书登录地址失败：{}", e.getMessage());
+                writeHtmlMessage(response, "飞书登录配置有误，请联系管理员");
+            }
+            return;
+        }
+        boolean enterprise = CommonConstant.WECHAT_ENTERPRISE.equalsIgnoreCase(source);
+        if (ThirdPartyLoginSupport.loginThirdType(source) == null
+                || !ThirdPartyLoginSupport.isConfigured(loginConfig, enterprise)) {
+            log.warn("第三方登录方式[{}]未配置或未启用，已拦截 render 请求", source);
+            writeHtmlMessage(response, "第三方登录方式[" + HtmlUtils.htmlEscape(source) + "]尚未配置或未启用，请联系管理员");
+            return;
+        }
+        try {
+            String redirectUri = ThirdPartyLoginSupport.resolveRedirectUri(loginConfig, source, CommonUtils.getBaseUrl(request));
+            AuthRequest authRequest = ThirdPartyLoginSupport.buildAuthRequest(source, loginConfig, redirectUri, authStateCache);
+            String authorizeUrl = authRequest.authorize(AuthStateUtils.createState());
             response.sendRedirect(authorizeUrl);
-            return;
+        } catch (Exception e) {
+            log.warn("构造第三方登录地址失败，source={}：{}", source, e.getMessage());
+            writeHtmlMessage(response, "第三方登录配置有误，请联系管理员");
         }
-        //update-end---author:liusq ---date:2026-05-13  for：【QQYUN-12767】飞书集成，手动调用飞书新版 OAuth2 API（绕过 JustAuth 废弃接口）-----------
-        //update-begin---author:scott ---date:2026-06-04  for：【第三方登录NPE加固】source未在justauth.type中配置时直接拦截，避免JustAuth-starter1.4.0的get()未判空getExtend()抛出空指针-----------
-        if (justAuthProperties.getType() == null || !justAuthProperties.getType().containsKey(source.toUpperCase())) {
-            log.warn("第三方登录方式[{}]未配置（justauth.type 中不存在），已拦截 render 请求", source);
-            response.setContentType("text/html;charset=UTF-8");
-            response.setCharacterEncoding("UTF-8");
-            //update-begin---author:scott ---date:20261013  for：【安全 GHSA-4c5v-rq3g-j3pc】回显source前做HTML转义，防止反射型XSS-----------
-            response.getWriter().write("第三方登录方式[" + HtmlUtils.htmlEscape(source) + "]尚未配置，请联系管理员");
-            //update-end---author:scott ---date:20261013  for：【安全 GHSA-4c5v-rq3g-j3pc】回显source前做HTML转义，防止反射型XSS-----------
-            return;
-        }
-        //update-end---author:scott ---date:2026-06-04  for：【第三方登录NPE加固】source未在justauth.type中配置时直接拦截，避免JustAuth-starter1.4.0的get()未判空getExtend()抛出空指针-----------
-        AuthRequest authRequest = factory.get(source);
-        String authorizeUrl = authRequest.authorize(AuthStateUtils.createState());
-        log.info("第三方登录认证地址：" + authorizeUrl);
-        response.sendRedirect(authorizeUrl);
     }
 
 	@RequestMapping("/{source}/callback")
@@ -158,10 +150,13 @@ public class ThirdLoginController {
                     }
                 }
                 log.info("【飞书】扫码登录回调 tenantId={}", feishuTenantId);
-                // 直接调用飞书新版 API 完成 code → token → 用户信息 全流程
-                String redirectUri = CommonUtils.getBaseUrl(request) + "/sys/thirdLogin/feishu/callback";
-                SysThirdAppConfig feishuYamlConfig = buildFeishuConfigFromYaml();
-                SysUser loginUser = thirdAppFeishuService.oauth2Login(code, feishuTenantId, redirectUri, feishuYamlConfig);
+                Map<String, Object> loginConfig = getEnabledLoginConfig(source);
+                if (!ThirdPartyLoginSupport.isConfigured(loginConfig, false)) {
+                    throw new IllegalStateException("飞书扫码登录未配置或未启用");
+                }
+                String redirectUri = ThirdPartyLoginSupport.resolveRedirectUri(loginConfig, "feishu", CommonUtils.getBaseUrl(request));
+                SysThirdAppConfig feishuAppConfig = ThirdPartyLoginSupport.toFeishuAppConfig(loginConfig);
+                SysUser loginUser = thirdAppFeishuService.oauth2Login(code, feishuTenantId, redirectUri, feishuAppConfig);
                 String token = saveToken(loginUser);
                 modelMap.addAttribute("token", token);
             } catch (Exception e) {
@@ -176,8 +171,23 @@ public class ThirdLoginController {
             return "thirdLogin";
         }
         //update-end---author:liusq ---date:2026-05-13  for：【QQYUN-12767】飞书集成，手动调用飞书新版 OAuth2 API（绕过 JustAuth 废弃接口）-----------
-        AuthRequest authRequest = factory.get(source);
-        AuthResponse response = authRequest.login(callback);
+        AuthResponse response;
+        try {
+            Map<String, Object> loginConfig = getEnabledLoginConfig(source);
+            boolean enterprise = CommonConstant.WECHAT_ENTERPRISE.equalsIgnoreCase(source);
+            if (ThirdPartyLoginSupport.loginThirdType(source) == null
+                    || !ThirdPartyLoginSupport.isConfigured(loginConfig, enterprise)) {
+                modelMap.addAttribute("token", "登录失败");
+                return "thirdLogin";
+            }
+            String redirectUri = ThirdPartyLoginSupport.resolveRedirectUri(loginConfig, source, CommonUtils.getBaseUrl(request));
+            AuthRequest authRequest = ThirdPartyLoginSupport.buildAuthRequest(source, loginConfig, redirectUri, authStateCache);
+            response = authRequest.login(callback);
+        } catch (Exception e) {
+            log.warn("第三方登录回调失败，source={}：{}", source, e.getMessage());
+            modelMap.addAttribute("token", "登录失败");
+            return "thirdLogin";
+        }
         log.info(JSONObject.toJSONString(response));
         Result<JSONObject> result = new Result<JSONObject>();
         if(response.getCode()==2000) {
@@ -291,23 +301,15 @@ public class ThirdLoginController {
 		return result;
 	}
 
-	/**
-	 * 从 justauth yml 配置中读取飞书 app_id/app_secret，构建临时 SysThirdAppConfig。
-	 * client-id 为空或为占位符 "??" 时返回 null，由调用方回退到数据库配置。
-	 */
-	private SysThirdAppConfig buildFeishuConfigFromYaml() {
-		if (justAuthProperties == null || justAuthProperties.getType() == null) {
-			return null;
-		}
-		AuthConfig authConfig = justAuthProperties.getType().get(CommonConstant.FEISHU);
-		if (authConfig == null || authConfig.getClientId() == null || "??".equals(authConfig.getClientId().trim())) {
-			return null;
-		}
-		SysThirdAppConfig config = new SysThirdAppConfig();
-		config.setClientId(authConfig.getClientId());
-		config.setClientSecret(authConfig.getClientSecret());
-		config.setTenantId(CommonConstant.TENANT_ID_DEFAULT_VALUE);
-		return config;
+	private Map<String, Object> getEnabledLoginConfig(String source) {
+		String thirdType = ThirdPartyLoginSupport.loginThirdType(source);
+		return thirdType == null ? null : appConfigService.getEnabledConfig(thirdType);
+	}
+
+	private void writeHtmlMessage(HttpServletResponse response, String message) throws IOException {
+		response.setContentType("text/html;charset=UTF-8");
+		response.setCharacterEncoding("UTF-8");
+		response.getWriter().write(message);
 	}
 
 	private String saveToken(SysUser user) {

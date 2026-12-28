@@ -61,12 +61,3 @@ spring:
     host: 192.168.1.188
     port: 6379
     password: 'res983'
-jeecg:
-  ai-rag:
-    embed-store:
-      host: "localhost"
-      port: 15432
-      database: "postgres"
-      user: "postgres"
-      password: "123456"
-      table: "embeddings"

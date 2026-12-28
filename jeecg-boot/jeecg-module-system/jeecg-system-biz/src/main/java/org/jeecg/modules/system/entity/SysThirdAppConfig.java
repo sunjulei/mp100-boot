@@ -66,6 +66,9 @@ public class SysThirdAppConfig {
     @Schema(description = "是否启用(0-否,1-是)")
     private Integer status;
 
+    @Schema(description = "扩展配置JSON（敏感字段加密存储）")
+    private String configJson;
+
     /**创建日期*/
     @Excel(name = "创建日期", width = 20, format = "yyyy-MM-dd HH:mm:ss")
     @JsonFormat(timezone = "GMT+8",pattern = "yyyy-MM-dd HH:mm:ss")

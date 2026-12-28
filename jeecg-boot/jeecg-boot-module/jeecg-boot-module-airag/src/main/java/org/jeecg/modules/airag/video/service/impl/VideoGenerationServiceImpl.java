@@ -37,7 +37,7 @@ import java.util.*;
 @Service
 public class VideoGenerationServiceImpl implements IVideoGenerationService {
 
-    /** apiHost 从 yml 配置 jeecg.ai-chat.ai-model-video.api-host 读取，不再硬编码 */
+    /** apiHost 从视频模型接口配置读取 */
 
     private static final String REDIS_KEY_PREFIX = "airag:video:";
 

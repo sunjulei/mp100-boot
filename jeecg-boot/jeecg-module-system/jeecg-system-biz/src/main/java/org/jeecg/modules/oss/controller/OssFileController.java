@@ -58,7 +58,7 @@ public class OssFileController {
 		}
 		catch (Exception ex) {
 			log.info(ex.getMessage(), ex);
-			result.error500("上传失败");
+			result.error500("上传失败：" + ex.getMessage());
 		}
 		return result;
 	}
@@ -73,7 +73,11 @@ public class OssFileController {
 			result.error500("未找到对应实体");
 		}else {
 			boolean ok = ossFileService.delete(file);
-			result.success("删除成功!");
+			if (ok) {
+				result.success("删除成功!");
+			} else {
+				result.error500("删除云存储文件失败，数据库记录已保留");
+			}
 		}
 		return result;
 	}

@@ -25,18 +25,6 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 10MB
-  mail:
-    # 定时任务发送邮件
-    timeJobSend: false
-    host: smtp.163.com
-    username: jeecgos@163.com
-    password: ??
-    properties:
-      mail.smtp.timeout: 10000  # 连接超时（毫秒）
-      mail.smtp.connectiontimeout: 10000  # 连接超时（毫秒）
-      mail.smtp.writetimeout: 10000  # 写入超时（毫秒）
-      mail.smtp.auth: true
-      smtp.ssl.enable: true
   ## quartz定时任务,采用数据库方式
   quartz:
     job-store-type: jdbc
@@ -166,13 +154,13 @@ mybatis-plus:
 minidao:
   base-package: org.jeecg.modules.jmreport.*,org.jeecg.modules.drag.*,org.jeecg.modules.chat2bi.*
 jeecg:
-  # AI集成
+  # AI 内部运行与安全参数（模型接口地址与密钥在第三方配置页面维护）
   ai-chat:
     enabled: true
-    model: deepseek-v4-pro
-    apiKey: ??
-    apiHost: https://api.deepseek.com/v1
-    timeout: 60
+    # 视频本地处理工具路径（模型接口参数在第三方配置页面维护）
+    ai-model-video:
+      ffmpeg-path:
+      edge-tts-path:
     skills-dir:
     skills-shell-dir:
     # AI聊天助手访问限流配置
@@ -183,65 +171,6 @@ jeecg:
       send-per-ip-per-minute: 20
       # 单 session 每小时上限
       upload-per-session-per-hour: 20
-    # AI文生图绘画
-    ai-model-draw:
-      # 提供商 OPENAI/ZHIPU/QWEN
-      provider: QWEN
-      model: wan2.2-t2i-flash
-      apiKey: sk-??
-      apiHost: https://dashscope.aliyuncs.com/api/v1/
-      timeout: 60
-    # AI图生图绘画
-    ai-model-pic-draw:
-      # 提供商 QWEN
-      provider: QWEN
-      # 目前只支持 wan2.5-i2i-preview和wanx2.1-imageedit模型
-      model: wan2.5-i2i-preview
-      apiKey: sk-??
-      apiHost: https://dashscope.aliyuncs.com/api/v1/
-      timeout: 60
-    # AI语音 目前只支持智普 glm-tts
-    ai-model-voice:
-      provider: ZHIPU
-      model: glm-tts
-      apiKey: sk-??
-      apiHost: https://open.bigmodel.cn/api/paas/v4
-      timeout: 60
-      # tongtong、chuichui、xiaochen、jam、kazi、douji、luodo
-      voice: tongtong
-      speed: 1.0
-      volume: 0.0
-    # AI视频目前只支持智普 支持模型 cogvideox-3（支持自动生成语音）;viduq1-text、vidu2-reference(不支持自动生成语音，还贵)
-    ai-model-video:
-      provider: ZHIPU
-      model: cogvideox-3
-      apiKey: sk-??
-      apiHost: https://open.bigmodel.cn/api/paas/v4
-      timeout: 60
-      ffmpeg-path:
-      edge-tts-path:
-    # 默认向量模型
-    ai-model-embed:
-      provider: QWEN
-      model: text-embedding-v1
-      apiKey: sk-??
-      apiHost: https://dashscope.aliyuncs.com/api/v1/services/
-      timeout: 60
-  # AIRag向量库
-  ai-rag:
-    embed-store:
-      host: 127.0.0.1
-      port: 5432
-      database: postgres
-      user: postgres
-      password: postgres
-      table: embeddings
-    # Brave Search 联网检索（AI Agent 工具）
-    brave-search:
-      api-key: ??
-      endpoint: https://api.search.brave.com/res/v1/web/search
-      count: 10
-      timeout: 15
   # 平台上线安全配置
   firewall:
     # 数据源安全 (开启后，Online报表和图表的数据源为必填)
@@ -269,32 +198,8 @@ jeecg:
     webapp: /opt/webapp
   shiro:
     excludeUrls: /bigscreen/category/**,/bigscreen/visual/**,/bigscreen/map/**,/jmreport/bigscreen2/**,/app*/client/**
-  #阿里云oss存储和大鱼短信秘钥配置
-  oss:
-    accessKey: ??
-    secretKey: ??
-    endpoint: oss-cn-beijing.aliyuncs.com
-    bucketName: jeecgdev
-    # 短信模板
-    sms-template:
-      # 签名
-      signature:
-      # 模板code
-      templateCode:
-        # 登录短信、忘记密码模板编码
-        SMS_175435174:
-        # 修改密码短信模板编码
-        SMS_465391221:
-        # 注册账号短信模板编码
-        SMS_175430166:
   # 在线预览文件服务器地址配置
   file-view-domain: http://fileview.jeecg.com
-  # minio文件上传
-  minio:
-    minio_url: http://minio.jeecg.com
-    minio_name: ??
-    minio_pass: ??
-    bucketName: otatest
   #大屏报表参数设置
   jmreport:
     #多租户模式，默认值为空(created:按照创建人隔离、tenant:按照租户隔离)
@@ -326,23 +231,12 @@ jeecg:
       sqlInjectionLevel: basic
       # 数据源重试连接的次数，默认10，空或者0不限制次数(2.3.1+)
       numberOfRetries: 10
-    # 高德地图Api配置
-    gao-de-api:
-      # 应用key
-      api-key: ??
-      # 应用秘钥
-      secret-key: ??
   #分布式锁配置
   redisson:
     address: 127.0.0.1:6379
     password:
     type: STANDALONE
     enabled: true
-  # 百度开放API配置
-  baidu-api:
-    app-id: ??
-    api-key: ??
-    secret-key: ??
 #cas单点登录
 cas:
   prefixUrl: http://cas.example.org:8443/cas
@@ -362,32 +256,3 @@ knife4j:
     enable: false
     username: jeecg
     password: jeecg1314
-#第三方登录
-justauth:
-  enabled: true
-  type:
-    GITHUB:
-      client-id: ??
-      client-secret: ??
-      redirect-uri: http://sso.test.com:8080/jeecg-boot/sys/thirdLogin/github/callback
-    WECHAT_ENTERPRISE:
-      client-id: ??
-      client-secret: ??
-      redirect-uri: http://sso.test.com:8080/jeecg-boot/sys/thirdLogin/wechat_enterprise/callback
-      agent-id: ??
-    DINGTALK:
-      client-id: ??
-      client-secret: ??
-      redirect-uri: http://sso.test.com:8080/jeecg-boot/sys/thirdLogin/dingtalk/callback
-    WECHAT_OPEN:
-      client-id: ??
-      client-secret: ??
-      redirect-uri: http://sso.test.com:8080/jeecg-boot/sys/thirdLogin/wechat_open/callback
-    FEISHU:
-      client-id: ??
-      client-secret: ??
-      redirect-uri: http://sso.test.com:8080/jeecg-boot/sys/thirdLogin/feishu/callback
-  cache:
-    type: default
-    prefix: 'demo::'
-    timeout: 1h

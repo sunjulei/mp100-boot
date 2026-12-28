@@ -115,7 +115,7 @@ Main config files are in `jeecg-module-system/jeecg-system-start/src/main/resour
 - `application-dev.yml` — development config (port 8080, lazy-init enabled)
 - Dev environment requires: MySQL, Redis. Optional: MongoDB, RabbitMQ
 
-Key config namespace: `jeecg.*` in YAML controls platform features (upload type, firewall settings, AI config, MinIO, shiro excludes, etc.).
+Key config namespace: `jeecg.*` in YAML controls platform features (upload type, firewall settings, AI config, shiro excludes, etc.). OSS, MinIO, SMS, Baidu API, Gaode map, mail, third-party scan login, AI model API endpoints, Brave Search and pgvector connection settings are stored in `sys_third_app_config.config_json` and managed from `/third/app` instead of YAML (only internal AI flags/paths/limits and `allow-sensitive-nodes` stay in YAML).
 
 ## Docker Services (docker-compose.yml)
 

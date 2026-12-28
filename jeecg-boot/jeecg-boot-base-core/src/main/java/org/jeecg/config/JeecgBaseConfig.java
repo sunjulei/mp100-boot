@@ -2,7 +2,6 @@ package org.jeecg.config;
 
 import lombok.Getter;
 import lombok.Setter;
-import org.jeecg.config.tencent.JeecgTencent;
 import org.jeecg.config.vo.*;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -73,38 +72,6 @@ public class JeecgBaseConfig {
      */
     private WeiXinPay weiXinPay;
 
-    /**
-     * 百度开放API配置
-     */
-    private BaiduApi baiduApi;
-
-    /**
-     * minio配置
-     */
-    @Getter
-    @Setter
-    private JeecgMinio minio;
-
-    /**
-     * oss配置
-     */
-    @Getter
-    @Setter
-    private JeecgOSS oss;
-
-    /**
-     * 短信发送方式 aliyun阿里云短信 tencent腾讯云短信
-     */
-    @Getter
-    @Setter
-    private String smsSendType = "aliyun";
-    
-    /**
-     * 腾讯配置
-     */
-    @Getter
-    @Setter
-    private JeecgTencent tencent;
 
     public String getCustomResourcePrefixPath() {
         return customResourcePrefixPath;
@@ -192,14 +159,6 @@ public class JeecgBaseConfig {
 
     public void setWeiXinPay(WeiXinPay weiXinPay) {
         this.weiXinPay = weiXinPay;
-    }
-
-    public BaiduApi getBaiduApi() {
-        return baiduApi;
-    }
-
-    public void setBaiduApi(BaiduApi baiduApi) {
-        this.baiduApi = baiduApi;
     }
 
 }
