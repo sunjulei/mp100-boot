@@ -1,0 +1,122 @@
+<template>
+  <view class="page">
+    <view class="brand">
+      <text class="brand-name">{{ appName }}</text>
+      <text class="brand-sub">选择登录方式</text>
+    </view>
+
+    <!-- #ifdef MP-WEIXIN -->
+    <view v-if="wxLoginEnabled" class="btn" @click="onWxLogin">
+      <text class="btn-text">微信一键登录</text>
+    </view>
+    <!-- #endif -->
+
+    <view v-if="pwdLoginEnabled" class="card">
+      <text class="card-title">账号密码登录</text>
+      <input class="input" v-model="username" placeholder="用户名 / 手机号" />
+      <input class="input" v-model="password" password placeholder="密码" />
+      <view class="btn" @click="onPwdLogin">
+        <text class="btn-text">登录</text>
+      </view>
+      <text class="tip">没有账号？注册接口为 POST /{{ appCode }}/client/auth/register，可按业务需要接入注册页。</text>
+    </view>
+
+    <text v-if="message != ''" class="message">{{ message }}</text>
+  </view>
+</template>
+
+<script>
+import { APP_CODE } from '@/common/config.uts'
+import { getAppConfig, loginWithWx, loginWithPassword } from '@/common/auth.uts'
+
+export default {
+  data() {
+    return {
+      appCode: APP_CODE,
+      appName: 'MP100 小程序',
+      wxLoginEnabled: true,
+      pwdLoginEnabled: true,
+      username: '',
+      password: '',
+      message: ''
+    }
+  },
+  onLoad() {
+    this.loadConfig()
+  },
+  methods: {
+    async loadConfig() {
+      try {
+        const config = await getAppConfig()
+        this.appName = config.appName
+        this.wxLoginEnabled = config.wxLoginEnabled
+        this.pwdLoginEnabled = config.pwdLoginEnabled
+      } catch (e) {
+        this.message = '获取小程序配置失败：' + (e as Error).message
+      }
+    },
+    async onWxLogin() {
+      try {
+        await loginWithWx()
+        uni.showToast({ title: '登录成功', icon: 'success' })
+        uni.switchTab({ url: '/pages/index/index' })
+      } catch (e) {
+        this.message = (e as Error).message
+      }
+    },
+    async onPwdLogin() {
+      if (this.username == '' || this.password == '') {
+        this.message = '请输入用户名和密码'
+        return
+      }
+      this.message = ''
+      try {
+        await loginWithPassword(this.username, this.password)
+        uni.showToast({ title: '登录成功', icon: 'success' })
+        uni.switchTab({ url: '/pages/index/index' })
+      } catch (e) {
+        this.message = (e as Error).message
+      }
+    }
+  }
+}
+</script>
+
+<style>
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 36px;
+  padding-bottom: 12px;
+}
+.brand-name {
+  font-size: 20px;
+  font-weight: bold;
+  color: #1f2329;
+}
+.brand-sub {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #8a8f99;
+}
+.input {
+  height: 44px;
+  background-color: #f2f3f5;
+  border-radius: 8px;
+  padding-left: 12px;
+  padding-right: 12px;
+  font-size: 14px;
+  margin-top: 10px;
+}
+.tip {
+  font-size: 12px;
+  color: #8a8f99;
+  margin-top: 10px;
+}
+.message {
+  font-size: 13px;
+  color: #f53f3f;
+  margin-top: 12px;
+}
+</style>

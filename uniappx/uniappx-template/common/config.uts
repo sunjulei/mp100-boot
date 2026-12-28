@@ -1,0 +1,22 @@
+// ============================================================
+// 复制本模板创建新小程序时，先改这里：
+// 1. APP_CODE 改为后台「小程序管理」自动分配的编号（app002、app003 ...）
+// 2. 生产地址改为你的 https 域名，并在微信公众平台配置 request 合法域名
+// 3. 发行（体验版/正式版）前把 IS_DEV 改为 false
+// ============================================================
+
+// 小程序编号：必须与 admin_mini_app 表中的 app_code 一致
+export const APP_CODE = 'app001'
+
+// 开发环境后端地址（本机 jeecg-boot，context-path 默认 /jeecg-boot）
+export const DEV_BASE_URL = 'http://127.0.0.1:8080/jeecg-boot'
+
+// 生产环境后端地址（必须是 https）
+export const PROD_BASE_URL = 'https://api.example.com/jeecg-boot'
+
+export const IS_DEV = true
+
+export const BASE_URL = IS_DEV ? DEV_BASE_URL : PROD_BASE_URL
+
+// App-Token 本地缓存键
+export const TOKEN_KEY = 'app_token'

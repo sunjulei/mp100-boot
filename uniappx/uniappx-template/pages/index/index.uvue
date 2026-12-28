@@ -1,0 +1,140 @@
+<template>
+  <view class="page">
+    <view class="hero">
+      <view class="logo">
+        <text class="logo-text">{{ logoText }}</text>
+      </view>
+      <text class="app-name">{{ appName }}</text>
+      <text class="app-code">appCode：{{ appCode }}</text>
+    </view>
+
+    <view class="card">
+      <text class="card-title">接口连通性自检</text>
+      <text class="card-line">后端地址：{{ baseUrl }}</text>
+      <view class="btn" @click="checkConnect">
+        <text class="btn-text">拉取小程序公开配置</text>
+      </view>
+      <text class="card-line">{{ resultText }}</text>
+    </view>
+
+    <view class="card">
+      <text class="card-title">登录状态</text>
+      <text class="card-line">{{ loginText }}</text>
+      <!-- #ifdef MP-WEIXIN -->
+      <view class="btn" @click="onWxLogin">
+        <text class="btn-text">{{ loggedIn ? '校验登录态' : '微信一键登录' }}</text>
+      </view>
+      <!-- #endif -->
+      <!-- #ifndef MP-WEIXIN -->
+      <view class="btn" @click="goLogin">
+        <text class="btn-text">{{ loggedIn ? '校验登录态' : '去登录' }}</text>
+      </view>
+      <!-- #endif -->
+    </view>
+  </view>
+</template>
+
+<script>
+import { APP_CODE, BASE_URL } from '@/common/config.uts'
+import { getAppConfig, loginWithWx, fetchCurrentUserId } from '@/common/auth.uts'
+import { hasToken } from '@/common/request.uts'
+
+export default {
+  data() {
+    return {
+      appName: 'MP100 小程序',
+      appCode: APP_CODE,
+      baseUrl: BASE_URL,
+      logoText: 'M',
+      loggedIn: false,
+      loginText: '未登录',
+      resultText: '尚未测试'
+    }
+  },
+  onLoad() {
+    this.checkConnect()
+  },
+  onShow() {
+    this.refreshLoginState()
+  },
+  methods: {
+    refreshLoginState() {
+      this.loggedIn = hasToken()
+      this.loginText = this.loggedIn ? '已登录（本地已保存 App-Token）' : '未登录'
+    },
+    async checkConnect() {
+      this.resultText = '请求中...'
+      try {
+        const config = await getAppConfig(true)
+        this.appName = config.appName
+        this.logoText = config.appName.length > 0 ? config.appName.substring(0, 1) : 'M'
+        const wxText = config.wxLoginEnabled ? '开' : '关'
+        const pwdText = config.pwdLoginEnabled ? '开' : '关'
+        this.resultText = '连接成功：微信登录 ' + wxText + ' / 密码登录 ' + pwdText
+      } catch (e) {
+        this.resultText = '连接失败：' + (e as Error).message
+      }
+    },
+    async onWxLogin() {
+      if (hasToken()) {
+        await this.checkLogin()
+        return
+      }
+      try {
+        await loginWithWx()
+        this.refreshLoginState()
+        uni.showToast({ title: '登录成功', icon: 'success' })
+      } catch (e) {
+        uni.showToast({ title: (e as Error).message, icon: 'none' })
+      }
+    },
+    async checkLogin() {
+      try {
+        const userId = await fetchCurrentUserId()
+        this.loginText = '登录有效，userId：' + userId
+        uni.showToast({ title: '登录有效', icon: 'success' })
+      } catch (e) {
+        this.refreshLoginState()
+        uni.showToast({ title: (e as Error).message, icon: 'none' })
+      }
+    },
+    goLogin() {
+      uni.navigateTo({ url: '/pages/login/login' })
+    }
+  }
+}
+</script>
+
+<style>
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 24px;
+}
+.logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background-color: #2f6bff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.logo-text {
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: bold;
+}
+.app-name {
+  margin-top: 12px;
+  font-size: 18px;
+  font-weight: bold;
+  color: #1f2329;
+}
+.app-code {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #8a8f99;
+}
+</style>

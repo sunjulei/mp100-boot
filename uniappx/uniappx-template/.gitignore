@@ -1,0 +1,10 @@
+# HBuilderX 运行/发行产物
+unpackage/
+
+# 依赖
+node_modules/
+
+# HBuilderX 本地工程配置
+.hbuilderx/
+
+.DS_Store

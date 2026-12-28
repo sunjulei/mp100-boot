@@ -1,0 +1,125 @@
+import { APP_CODE } from './config.uts'
+import { get, post, getToken, setToken, clearToken } from './request.uts'
+
+// 与后端 AppClientCommonController / 各 appXXX AuthController 约定的登录相关接口：
+//   GET  /{appCode}/client/common/config        公开配置（免登录）
+//   GET  /{appCode}/client/common/checkToken    校验 Token（需登录）
+//   POST /{appCode}/client/auth/wxLogin         微信静默登录（免登录）
+//   POST /{appCode}/client/auth/passwordLogin   账号密码登录（免登录）
+//   POST /{appCode}/client/auth/logout          退出登录（需登录）
+// 登录类接口的 result 约定至少包含 token 字段
+
+export type MiniAppConfig = {
+  appCode: string
+  appName: string
+  appLogo: string
+  wxLoginEnabled: boolean
+  pwdLoginEnabled: boolean
+}
+
+let cachedConfig: MiniAppConfig | null = null
+
+export async function getAppConfig(forceRefresh: boolean = false): Promise<MiniAppConfig> {
+  if (forceRefresh == false && cachedConfig != null) {
+    return cachedConfig!
+  }
+  const data = await get('/' + APP_CODE + '/client/common/config')
+  const config: MiniAppConfig = {
+    appCode: data?.getString('appCode') ?? APP_CODE,
+    appName: data?.getString('appName') ?? APP_CODE,
+    appLogo: data?.getString('appLogo') ?? '',
+    wxLoginEnabled: data?.getBoolean('wxLoginEnabled') ?? true,
+    pwdLoginEnabled: data?.getBoolean('pwdLoginEnabled') ?? false
+  }
+  cachedConfig = config
+  return config
+}
+
+export function hasToken(): boolean {
+  return getToken() != ''
+}
+
+// ---------- 微信静默登录 ----------
+
+function requestLoginCode(): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    // #ifdef MP-WEIXIN
+    uni.login({
+      provider: 'weixin',
+      success: (res) => {
+        const code = res.code ?? ''
+        if (code == '') {
+          reject(new Error('微信登录失败：未获取到 code'))
+          return
+        }
+        resolve(code)
+      },
+      fail: (err) => {
+        reject(new Error('微信登录失败：' + err.errMsg))
+      }
+    })
+    // #endif
+    // #ifndef MP-WEIXIN
+    reject(new Error('当前平台不支持微信登录，请使用账号密码登录'))
+    // #endif
+  })
+}
+
+async function loginByWxCode(code: string): Promise<void> {
+  const payload: UTSJSONObject = { code: code }
+  const data = await post('/' + APP_CODE + '/client/auth/wxLogin', payload)
+  const token = data?.getString('token') ?? ''
+  if (token == '') {
+    throw new Error('登录接口未返回 token，请检查后端 AuthController 返回结构')
+  }
+  setToken(token)
+}
+
+export async function loginWithWx(): Promise<void> {
+  const code = await requestLoginCode()
+  await loginByWxCode(code)
+}
+
+// App 启动时调用：已有 Token 直接视为已登录，否则尝试静默登录，失败静默忽略
+export async function ensureLogin(): Promise<boolean> {
+  if (hasToken()) {
+    return true
+  }
+  try {
+    await loginWithWx()
+    return true
+  } catch (e) {
+    console.log('[auth] 静默登录失败：' + (e as Error).message)
+    return false
+  }
+}
+
+// ---------- 账号密码登录 ----------
+
+export async function loginWithPassword(username: string, password: string): Promise<void> {
+  const payload: UTSJSONObject = { username: username, password: password }
+  const data = await post('/' + APP_CODE + '/client/auth/passwordLogin', payload)
+  const token = data?.getString('token') ?? ''
+  if (token == '') {
+    throw new Error('登录接口未返回 token，请检查后端 AuthController 返回结构')
+  }
+  setToken(token)
+}
+
+// ---------- 登录态自检 / 退出 ----------
+
+// 校验当前 Token 是否有效，返回 userId（无效时抛错，且本地 Token 已被 request 层清空）
+export async function fetchCurrentUserId(): Promise<string> {
+  const data = await get('/' + APP_CODE + '/client/common/checkToken')
+  return data?.getString('userId') ?? ''
+}
+
+export async function logout(): Promise<void> {
+  try {
+    const empty: UTSJSONObject = {}
+    await post('/' + APP_CODE + '/client/auth/logout', empty)
+  } catch (e) {
+    console.log('[auth] 退出登录接口调用失败：' + (e as Error).message)
+  }
+  clearToken()
+}

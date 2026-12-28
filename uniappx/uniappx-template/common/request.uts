@@ -1,0 +1,76 @@
+import { BASE_URL, TOKEN_KEY } from './config.uts'
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
+
+// ---------- Token 本地存取 ----------
+
+export function getToken(): string {
+  const token = uni.getStorageSync(TOKEN_KEY) as string | null
+  return token ?? ''
+}
+
+export function setToken(token: string) {
+  uni.setStorageSync(TOKEN_KEY, token)
+}
+
+export function clearToken() {
+  uni.removeStorageSync(TOKEN_KEY)
+}
+
+export function hasToken(): boolean {
+  return getToken() != ''
+}
+
+// ---------- 请求封装 ----------
+// 自动携带 App-Token 请求头，并按 jeecg Result 结构解包：
+// { success, code, message, result, timestamp }
+// 成功时 resolve(Result.result)，失败时 reject(Error)，401 时清空本地 Token
+
+function doRequest(url: string, method: HttpMethod, data: UTSJSONObject): Promise<UTSJSONObject | null> {
+  return new Promise<UTSJSONObject | null>((resolve, reject) => {
+    const header: UTSJSONObject = { 'Content-Type': 'application/json' }
+    const token = getToken()
+    if (token != '') {
+      header.set('App-Token', token)
+    }
+    uni.request({
+      url: BASE_URL + url,
+      method: method,
+      header: header,
+      data: data,
+      timeout: 15000,
+      success: (res) => {
+        const statusCode = res.statusCode
+        const body = res.data as UTSJSONObject
+        // 拦截器层面的错误（401 未登录 / 403 停用 / 404 未建档）走 HTTP 状态码
+        if (statusCode != 200) {
+          if (statusCode == 401) {
+            clearToken()
+          }
+          reject(new Error(body.getString('message') ?? `请求失败（HTTP ${statusCode}）`))
+          return
+        }
+        if (body.getBoolean('success') == true) {
+          resolve(body.getJSON('result'))
+          return
+        }
+        if (body.getNumber('code') == 401) {
+          clearToken()
+        }
+        reject(new Error(body.getString('message') ?? '请求失败'))
+      },
+      fail: (err) => {
+        reject(new Error('网络异常：' + err.errMsg))
+      }
+    })
+  })
+}
+
+export function get(url: string): Promise<UTSJSONObject | null> {
+  const empty: UTSJSONObject = {}
+  return doRequest(url, 'GET', empty)
+}
+
+export function post(url: string, data: UTSJSONObject): Promise<UTSJSONObject | null> {
+  return doRequest(url, 'POST', data)
+}

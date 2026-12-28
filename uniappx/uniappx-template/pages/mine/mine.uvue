@@ -1,0 +1,136 @@
+<template>
+  <view class="page">
+    <view class="header">
+      <view class="avatar">
+        <text class="avatar-text">我</text>
+      </view>
+      <text class="nickname">{{ loggedIn ? '已登录' : '未登录' }}</text>
+      <text class="sub">{{ userIdText }}</text>
+    </view>
+
+    <view class="card menu">
+      <view class="item" @click="onCheckToken">
+        <text class="item-text">校验登录态（checkToken）</text>
+      </view>
+      <view class="item" @click="goLogin">
+        <text class="item-text">去登录页</text>
+      </view>
+      <view class="item" @click="onLogout">
+        <text class="item-text danger">退出登录</text>
+      </view>
+    </view>
+
+    <text class="footer">uni-app x 基础模板 · {{ appCode }}</text>
+  </view>
+</template>
+
+<script>
+import { APP_CODE } from '@/common/config.uts'
+import { fetchCurrentUserId, logout } from '@/common/auth.uts'
+import { hasToken } from '@/common/request.uts'
+
+export default {
+  data() {
+    return {
+      appCode: APP_CODE,
+      loggedIn: false,
+      userIdText: '尚未登录'
+    }
+  },
+  onShow() {
+    this.loggedIn = hasToken()
+    if (!this.loggedIn) {
+      this.userIdText = '尚未登录'
+    }
+  },
+  methods: {
+    async onCheckToken() {
+      if (!hasToken()) {
+        this.userIdText = '尚未登录'
+        return
+      }
+      try {
+        const userId = await fetchCurrentUserId()
+        this.userIdText = 'userId：' + userId
+        uni.showToast({ title: '登录态有效', icon: 'success' })
+      } catch (e) {
+        this.loggedIn = false
+        this.userIdText = '登录态已失效'
+        uni.showToast({ title: (e as Error).message, icon: 'none' })
+      }
+    },
+    goLogin() {
+      uni.navigateTo({ url: '/pages/login/login' })
+    },
+    async onLogout() {
+      if (!hasToken()) {
+        uni.showToast({ title: '当前未登录', icon: 'none' })
+        return
+      }
+      await logout()
+      this.loggedIn = false
+      this.userIdText = '尚未登录'
+      uni.showToast({ title: '已退出登录', icon: 'none' })
+    }
+  }
+}
+</script>
+
+<style>
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 24px;
+}
+.avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 32px;
+  background-color: #e8efff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.avatar-text {
+  color: #2f6bff;
+  font-size: 24px;
+  font-weight: bold;
+}
+.nickname {
+  margin-top: 12px;
+  font-size: 17px;
+  font-weight: bold;
+  color: #1f2329;
+}
+.sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #8a8f99;
+}
+.menu {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.item {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  border-bottom-width: 1px;
+  border-bottom-style: solid;
+  border-bottom-color: #f2f3f5;
+}
+.item-text {
+  font-size: 14px;
+  color: #1f2329;
+}
+.danger {
+  color: #f53f3f;
+}
+.footer {
+  margin-top: 16px;
+  font-size: 12px;
+  color: #c0c4cc;
+  text-align: center;
+}
+</style>
